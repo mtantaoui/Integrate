@@ -7,7 +7,7 @@
 
 use std::{fmt::Debug, iter::Sum, ops::AddAssign};
 
-use num::{bigint::ToBigInt, Float, ToPrimitive, Unsigned};
+use num::{Float, ToPrimitive, Unsigned};
 
 use crate::utils::{
     chebyshev::{roots_first_kind_chebyshev, roots_second_kind_chebyshev},
@@ -195,8 +195,8 @@ where
 /// Because $H_n$ is either even or odd, if $x$ is a zero then $-x$ is also a zero
 /// and both share the same weight.
 ///
-/// > **Note:** For large $n$ some weights may underflow to zero. Check `stderr` for
-/// > any warnings emitted by the node/weight computation.
+/// > **Note:** For large $n$ the outermost weights are smaller than the
+/// > smallest `f64` and become zero; their contribution is below rounding.
 ///
 /// # Arguments
 ///
@@ -223,7 +223,7 @@ where
 /// # Resources
 ///
 /// - [Wikipedia: Gauss-Hermite quadrature](https://en.wikipedia.org/wiki/Gauss%E2%80%93Hermite_quadrature)
-pub fn gauss_hermite_rule<Func, F: Float + Debug + Sync + Send + AddAssign + Sum + ToBigInt>(
+pub fn gauss_hermite_rule<Func, F: Float + Debug + Sync + Send + AddAssign + Sum>(
     func: Func,
     n: usize,
 ) -> F

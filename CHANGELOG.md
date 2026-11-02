@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Gauss-Hermite and Gauss-Laguerre nodes and weights are now computed by Newton's method on the polynomial recurrence (with deflation and Sturm-count checks) instead of eigenvalue bisection: accurate to machine precision (previously ~1e-7) and 3–20× faster
+- `gauss_hermite_rule` and `gauss_hermite_rule_batch` no longer require `F: ToBigInt`
+
+### Fixed
+- `gauss_hermite_rule` panicked for `n > 170` (factorial overflow in the BigInt fallback); Hermite and Laguerre rules now work for any `n` without overflow
+
 ## [0.4.0] - 2026-10-31
 
 ### Added

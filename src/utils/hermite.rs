@@ -1,259 +1,148 @@
-use std::{f64::consts::PI, fmt::Debug, marker::PhantomData, ops::AddAssign};
+//! Gauss-Hermite nodes and weights.
 
-use num::{bigint::ToBigInt, BigRational, BigUint, Float, One, Zero};
+use std::f64::consts::PI;
 
-use super::{
-    matrix::TridiagonalSymmetricFloatMatrix, orthogonal_polynomials::OrthogonalPolynomial,
-};
+use num::Float;
 
-#[derive(Clone, Debug)]
-struct Hermite<F: Float> {
-    degree: usize,
-    _x: PhantomData<F>,
+use super::polynomial_roots::{cast, find_root, inverse_square, recurrence, Eval};
+
+/// Returns `(zeros, weights)` for the $n$-point Gauss-Hermite quadrature rule,
+/// zeros in ascending order.
+///
+/// Works with the orthonormal Hermite polynomials
+/// $$\tilde p_{-1} = 0, \quad \tilde p_0 = \pi^{-1/4}, \quad
+/// \tilde p_j(x) = x\sqrt{\tfrac{2}{j}}\\,\tilde p_{j-1}(x) - \sqrt{\tfrac{j-1}{j}}\\,\tilde p_{j-2}(x),$$
+/// for which $\tilde p_n'(x) = \sqrt{2n}\\,\tilde p_{n-1}(x)$. Each positive
+/// zero is found by Newton's method from an asymptotic initial guess (the
+/// negative ones follow by symmetry), and the weights are
+/// $$w_i = \frac{2}{\tilde p_n'(x_i)^2}.$$
+///
+/// Everything is computed in `f64` and nothing overflows for any $n$;
+/// weights smaller than the smallest `f64` underflow to zero.
+pub fn roots_hermite<F: Float>(n: usize) -> (Vec<F>, Vec<F>) {
+    let (zeros, weights) = hermite_f64(n);
+    (cast(zeros), cast(weights))
 }
 
-impl<F: Float + Sync + Send + AddAssign + Debug> OrthogonalPolynomial<F> for Hermite<F> {
-    fn new(degree: usize) -> Self {
-        Hermite {
-            degree,
-            _x: PhantomData,
-        }
-    }
+fn hermite_f64(n: usize) -> (Vec<f64>, Vec<f64>) {
+    let nf = n as f64;
 
-    fn eval(&self, x: F) -> F {
-        let two = F::one() + F::one();
-        let one = F::one();
-
-        if self.degree.is_zero() {
-            return F::one();
-        }
-
-        if self.degree.is_one() {
-            return two * x;
-        }
-
-        let mut h_k_1 = F::one(); // H_{k-1}
-        let mut h_k = two * x; // H_k
-
-        let mut h = F::nan();
-
-        for k in 2..=self.degree {
-            let k = F::from(k).unwrap();
-
-            // Three-term recurrence: H_{k+1}(x) = 2x*H_k(x) - 2(k-1)*H_{k-1}(x)
-            h = two * x * h_k - two * (k - one) * h_k_1;
-
-            h_k_1 = h_k;
-            h_k = h;
-        }
-
-        h
-    }
-
-    fn zeros(&self) -> Vec<F> {
-        if self.degree.is_zero() {
-            return vec![];
-        }
-
-        let two = F::one() + F::one();
-
-        // define the Jacobi matrix (tridiagonal symmetric matrix)
-        // diagonal entries: all zero (Hermite polynomials are symmetric)
-        // off-diagonal entries: e_i = sqrt((i+1)/2)  (i = 0, 1, ..., n-2)
-        // Eigenvalues of this matrix are the zeros of H_n(x).
-        let diagonal = vec![F::zero(); self.degree];
-
-        // off-diagonal: e_i = sqrt((i+1)/2)
-        let mut offdiagonal = vec![F::zero()];
-        offdiagonal.extend((0..self.degree - 1).map(|i| {
-            let i = F::from(i).unwrap();
-            ((i + F::one()) / two).sqrt()
-        }));
-
-        let matrix = TridiagonalSymmetricFloatMatrix::new(diagonal, offdiagonal);
-
-        matrix.eigenvalues()
-    }
-}
-
-/// Returns `(zeros, weights)` for the $n$-point Gauss-Hermite quadrature rule.
-///
-/// The zeros are the roots of the Hermite polynomial $H_n(x)$ of degree $n$.
-/// The corresponding weights are
-/// $$w_i = \frac{2^{n-1}\\, n!\\, \sqrt{\pi}}{n^2 \\, H_{n-1}(x_i)^2}$$
-///
-/// For large $n$ the factorial and the power $2^{n-1}$ may overflow ordinary
-/// floating-point arithmetic, so the implementation switches to `BigInt`
-/// arithmetic when either the numerator or denominator becomes infinite.
-// weights formula: https://wikimedia.org/api/rest_v1/media/math/render/svg/2e6f152a1e9ecd4ab8ddf912aaa69bb8d0e66a3c
-pub fn roots_hermite<F: Float + Debug + AddAssign + Sync + Send + ToBigInt>(
-    n: usize,
-) -> (Vec<F>, Vec<F>) {
-    let h_n: Hermite<F> = Hermite::new(n); // H_n
-    let zeros = h_n.zeros();
-
-    let h: Hermite<F> = Hermite::new(n - 1); // H_{n-1}
-
-    // params used in weights formula
-    let sqrt_pi = F::from(PI).unwrap().sqrt();
-
-    let n_fact = F::from(factorial(n)).unwrap();
-
-    let two = F::one() + F::one();
-    let n_squared = F::from(n).unwrap().powf(two);
-    let n = F::from(n).unwrap();
-
-    let two_pow = two.powf(n - F::one());
-
-    let weights: Vec<F> = zeros
-        .iter()
-        .map(|x_i| {
-            let h_x = h.eval(*x_i); // H_{n-1}(x_i)
-
-            // Weight formula: w_i = 2^{n-1} * n! * sqrt(pi) / (n^2 * H_{n-1}(x_i)^2)
-            let numerator = two_pow * n_fact * sqrt_pi;
-
-            let denominator = n_squared * h_x * h_x;
-
-            if denominator.is_infinite() || numerator.is_infinite() {
-                // switching everything to BigInt
-                let numer = two_pow.to_bigint().unwrap() * n_fact.to_bigint().unwrap();
-                let denom = h_x.abs().to_bigint().unwrap().pow(2) * n_squared.to_bigint().unwrap();
-                let ratio = BigRational::new(numer, denom);
-
-                F::from(ratio).unwrap() * sqrt_pi
-            } else {
-                numerator / denominator
-            }
+    // p_j = a_j x p_{j-1} - b_j p_{j-2}, with a_j = sqrt(2/j), b_j = sqrt((j-1)/j).
+    let coeffs: Vec<[f64; 2]> = (1..=n)
+        .map(|j| {
+            let jf = j as f64;
+            [(2.0 / jf).sqrt(), ((jf - 1.0) / jf).sqrt()]
         })
         .collect();
+    let p0 = PI.powf(-0.25);
+    let sqrt_2n = (2.0 * nf).sqrt();
 
-    let warn = zeros
-        .as_slice()
-        .iter()
-        .zip(weights.as_slice())
-        .any(|(zero, weight)| (*zero).is_nan() || (*weight).is_nan());
+    // p_n(x), p_n'(x) and the number of zeros of p_n greater than x.
+    let eval = |x: f64| {
+        let t = recurrence(p0, &coeffs, |&[a, b], p, p_prev| a * x * p - b * p_prev);
+        Eval {
+            p: t.p,
+            dp: sqrt_2n * t.p_prev,
+            log_scale: t.log_scale,
+            count: t.sign_changes,
+        }
+    };
 
-    if warn {
-        eprintln!(
-            "Warning: `n` chosen is too big, some values of Hermite Polynomials weights or zeros are too small and may underflow!"
-        )
+    // Positive zeros, largest first; initial guesses from Numerical Recipes
+    // (`gauher`).
+    let mut positive: Vec<f64> = Vec::with_capacity(n.div_ceil(2));
+    let mut half_weights = Vec::with_capacity(n.div_ceil(2));
+    for i in 0..n.div_ceil(2) {
+        let z = &positive;
+        let guess = match i {
+            0 => (2.0 * nf + 1.0).sqrt() - 1.85575 * (2.0 * nf + 1.0).powf(-1.0 / 6.0),
+            1 => z[0] - 1.14 * nf.powf(0.426) / z[0],
+            2 => 1.86 * z[1] - 0.86 * z[0],
+            3 => 1.91 * z[2] - 0.91 * z[1],
+            _ => 2.0 * z[i - 1] - z[i - 2],
+        };
+        // Every zero is below sqrt(2n + 1); the bound only needs to be above
+        // the largest one.
+        let anchor = z.last().copied().unwrap_or((2.0 * nf + 2.0).sqrt());
+        let (x, e) = find_root("Gauss-Hermite", anchor, guess, z, eval);
+        positive.push(x);
+        half_weights.push(2.0 * inverse_square(e.dp, e.log_scale));
     }
 
-    (zeros, weights)
-}
-
-fn factorial(n: usize) -> BigUint {
-    (1..=n).fold(BigUint::from(1_usize), |acc, x| acc * x)
+    // Mirror: ascending zeros are -positive (reversed order), then positive.
+    // For odd n the middle zero 0 is the last positive one: skip its mirror.
+    let skip = n % 2;
+    let zeros = positive
+        .iter()
+        .map(|x| -x)
+        .chain(positive.iter().rev().skip(skip).copied());
+    let weights = half_weights
+        .iter()
+        .copied()
+        .chain(half_weights.iter().rev().skip(skip).copied());
+    (zeros.collect(), weights.collect())
 }
 
 #[cfg(test)]
 mod tests {
-    use std::f64::consts::FRAC_1_SQRT_2;
+    use super::*;
 
-    use crate::utils::{hermite::Hermite, orthogonal_polynomials::OrthogonalPolynomial};
-
-    const EPSILON: f64 = 10e-7;
-
-    const N_VALUES: &[usize; 18] = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 5, 5, 5, 5, 5];
-    const X_VALUES: &[f64; 18] = &[
-        5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 0.0, 0.5, 1.0, 3.0, 10.0,
-    ];
-    const H_N_X: &[f64; 18] = &[
-        1.0,
-        10.0,
-        98.0,
-        940.0,
-        8812.0,
-        80600.0,
-        717880.0,
-        6211600.0,
-        52065680.0,
-        421271200.0,
-        3275529760.0,
-        24329873600.0,
-        171237081280.0,
-        0.0,
-        41.0,
-        -8.0,
-        3816.0,
-        3041200.0,
-    ];
-
-    const H1_ZEROS: [f64; 1] = [0.000000];
-    // const H2_ZEROS: [f64; 2] = [-0.707107, 0.707107];
-    const H2_ZEROS: [f64; 2] = [-FRAC_1_SQRT_2, FRAC_1_SQRT_2];
-    const H3_ZEROS: [f64; 3] = [-1.224745, -0.000000, 1.224745];
-    const H4_ZEROS: [f64; 4] = [-1.650680, -0.524648, 0.524648, 1.650680];
-    const H5_ZEROS: [f64; 5] = [-2.020183, -0.958572, 0.000000, 0.958572, 2.020183];
+    /// $\sum_i w_i x_i^{2k} = \Gamma(k + 1/2)$, exact for $2k < 2n$.
+    fn even_moment(k: u32) -> f64 {
+        (1..=k).fold(PI.sqrt(), |acc, j| acc * (j as f64 - 0.5))
+    }
 
     #[test]
-    fn test_eval_laguerre() {
-        for ((n, x), h) in N_VALUES.iter().zip(X_VALUES).zip(H_N_X) {
-            let h_n = Hermite::new(*n);
-
-            let h_n_x = h_n.eval(*x);
-
-            assert_eq!(*h, h_n_x);
+    fn reference_values_n5() {
+        // scipy.special.roots_hermite(5)
+        let x = [
+            -2.020_182_870_456_085_6,
+            -0.958_572_464_613_818_5,
+            0.0,
+            0.958_572_464_613_818_5,
+            2.020_182_870_456_085_6,
+        ];
+        let w = [
+            0.019_953_242_059_045_913,
+            0.393_619_323_152_241_2,
+            0.945_308_720_482_941_9,
+            0.393_619_323_152_241_2,
+            0.019_953_242_059_045_913,
+        ];
+        let (zeros, weights) = roots_hermite::<f64>(5);
+        for i in 0..5 {
+            assert!((zeros[i] - x[i]).abs() < 1e-15, "x[{i}] = {}", zeros[i]);
+            assert!((weights[i] - w[i]).abs() < 1e-15, "w[{i}] = {}", weights[i]);
         }
     }
 
     #[test]
-    fn test_hermite_zeros() {
-        let h1: Hermite<f64> = Hermite::new(1);
-        let h2: Hermite<f64> = Hermite::new(2);
-        let h3: Hermite<f64> = Hermite::new(3);
-        let h4: Hermite<f64> = Hermite::new(4);
-        let h5: Hermite<f64> = Hermite::new(5);
+    fn moments_are_exact() {
+        for n in [
+            1_usize, 2, 3, 4, 5, 10, 20, 50, 100, 171, 200, 500, 1000, 2000,
+        ] {
+            let (x, w) = roots_hermite::<f64>(n);
+            assert!(x.windows(2).all(|p| p[0] < p[1]), "n={n}: zeros not sorted");
+            for k in 0..(n as u32).min(6) {
+                let sum: f64 = x
+                    .iter()
+                    .zip(&w)
+                    .map(|(x, w)| w * x.powi(2 * k as i32))
+                    .sum();
+                let exact = even_moment(k);
+                assert!(
+                    ((sum - exact) / exact).abs() < 1e-12,
+                    "n={n} k={k}: {sum} vs {exact}"
+                );
+            }
+        }
+    }
 
-        let mut h1_zeros = h1.zeros();
-        h1_zeros.reverse();
-
-        let mut h2_zeros = h2.zeros();
-        h2_zeros.reverse();
-
-        let mut h3_zeros = h3.zeros();
-        h3_zeros.reverse();
-
-        let mut h4_zeros = h4.zeros();
-        h4_zeros.reverse();
-
-        let mut h5_zeros = h5.zeros();
-        h5_zeros.reverse();
-
-        let h1_test = h1_zeros
-            .iter()
-            .zip(H1_ZEROS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-
-        assert!(h1_test);
-
-        let h2_test = h2_zeros
-            .iter()
-            .zip(H2_ZEROS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-
-        assert!(h2_test);
-
-        let h3_test = h3_zeros
-            .iter()
-            .zip(H3_ZEROS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-
-        assert!(h3_test);
-
-        let h4_test = h4_zeros
-            .iter()
-            .zip(H4_ZEROS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-
-        assert!(h4_test);
-
-        let h5_test = h5_zeros
-            .iter()
-            .zip(H5_ZEROS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-
-        assert!(h5_test)
+    #[test]
+    fn f32_nodes_and_weights() {
+        let (x, w) = roots_hermite::<f32>(20);
+        let sum: f32 = w.iter().sum();
+        assert!((sum - PI.sqrt() as f32).abs() < 1e-6);
+        assert!(x.iter().all(|x| x.is_finite()));
     }
 }

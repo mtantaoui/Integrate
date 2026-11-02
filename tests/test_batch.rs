@@ -199,12 +199,17 @@ fn simdly_integrands_are_accurate() {
     let gl = legendre_rule_batch(|xs: &mut [f64]| xs.sin_in_place(), 0.0, pi, 50_usize);
     assert!((gl - 2.0).abs() < 1e-13, "sin: {gl}");
 
-    // ∫ e^{-x²} cos x dx = √π e^{-1/4}. The Hermite nodes themselves are only
-    // accurate to ~1e-9 (scalar rule has the same error), hence the tolerance.
-
+    // ∫ e^{-x²} cos x dx = √π e^{-1/4}
     let herm: f64 = gauss_hermite_rule_batch(|xs: &mut [f64]| xs.cos_in_place(), 15);
     let exact_h = pi.sqrt() * (-0.25_f64).exp();
-    assert!((herm - exact_h).abs() < 1e-8, "hermite: {herm}");
+    assert!((herm - exact_h).abs() < 1e-14, "hermite: {herm}");
+
+    // ∫₀^∞ e^{-x} x³ dx = 3! (exact for n ≥ 2)
+    let lag: f64 = gauss_laguerre_rule_batch(
+        |xs: &mut [f64]| xs.iter_mut().for_each(|x| *x = x.powi(3)),
+        10,
+    );
+    assert!((lag - 6.0).abs() < 1e-13, "laguerre: {lag}");
 }
 
 #[test]

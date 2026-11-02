@@ -72,27 +72,28 @@ for some \\(\xi > 0\\). A corollary is that if \\(f\\) is a polynomial of degree
 
 ### Node and weight computation
 
-Nodes and weights are computed via the **Golub-Welsch algorithm**: the \\(n\\) zeros of
-\\(L\_n\\) are the eigenvalues of the symmetric tridiagonal Jacobi matrix
+\\(L\_n\\) is evaluated with its three-term recurrence
 
 \\[
-J = \begin{pmatrix}
-d\_0 & e\_1 & & \\\\
-e\_1 & d\_1 & e\_2 & \\\\
-& \ddots & \ddots & e\_{n-1} \\\\
-& & e\_{n-1} & d\_{n-1}
-\end{pmatrix}
+j\\,L\_j(x) = (2j - 1 - x)\\,L\_{j-1}(x) - (j - 1)\\,L\_{j-2}(x),
+\qquad L\_n'(x) = \frac{n\\,(L\_n(x) - L\_{n-1}(x))}{x}.
 \\]
 
-with diagonal entries \\(d\_k = 2k + 1\\) and off-diagonal entries \\(e\_k = k\\) for
-\\(k = 0, 1, \ldots, n-1\\).
+Each zero is found by **Newton's method**, smallest first, starting from an estimate
+extrapolated from the zeros already found. Zeros already found are divided out of the
+polynomial (Maehly's deflation) so the iteration cannot fall back onto them, and the number
+of sign changes in the sequence \\(L\_0(x), \ldots, L\_n(x)\\) (a Sturm count) confirms which
+zero was reached. The weights are then
 
-Eigenvalues are located by bisection on Sturm sequences, costing \\(O(n)\\) per node and
-\\(O(n^2)\\) in total. Once each zero \\(x\_i\\) is known, the three-term recurrence is
-used to evaluate \\(L\_{n+1}(x\_i)\\) and compute the weight \\(A\_i\\) directly.
+\\[
+A\_i = \frac{1}{x\_i\\, L\_n'(x\_i)^2}.
+\\]
 
-For large \\(n\\) the weights of the outermost nodes decrease extremely rapidly and may
-underflow to zero; a warning is printed to `stderr` when this occurs.
+Everything is computed in `f64`, so nodes and weights are accurate to machine precision,
+and the recurrence is rescaled whenever it grows large, so nothing overflows for any
+\\(n\\). The total cost is \\(O(n^2)\\). For large \\(n\\) the weights of the outermost
+nodes are smaller than the smallest `f64` and become zero, which is harmless: their
+contribution is below rounding.
 
 ## Limitations
 

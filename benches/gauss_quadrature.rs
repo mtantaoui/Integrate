@@ -3,7 +3,8 @@ use codspeed_criterion_compat::{
 };
 use integrate::gauss_kronrod::gauss_kronrod_rule;
 use integrate::gauss_quadrature::{
-    gauss_first_kind_chebyshev_rule, gauss_second_kind_chebyshev_rule, legendre_rule,
+    gauss_first_kind_chebyshev_rule, gauss_hermite_rule, gauss_laguerre_rule,
+    gauss_second_kind_chebyshev_rule, legendre_rule,
 };
 
 // Compare Gauss-Legendre and Gauss-Kronrod on a smooth finite-interval integrand.
@@ -49,5 +50,28 @@ fn bench_chebyshev(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, bench_finite_interval, bench_chebyshev);
+// Rules on infinite domains; node/weight computation dominates the cost.
+fn bench_infinite_interval(c: &mut Criterion) {
+    let f = |x: f64| x.cos();
+
+    let mut group = c.benchmark_group("gauss/infinite_interval");
+
+    for n in [10_usize, 50, 100] {
+        group.bench_with_input(BenchmarkId::new("laguerre", n), &n, |bench, &n| {
+            bench.iter(|| gauss_laguerre_rule(black_box(f), n));
+        });
+        group.bench_with_input(BenchmarkId::new("hermite", n), &n, |bench, &n| {
+            bench.iter(|| gauss_hermite_rule(black_box(f), n));
+        });
+    }
+
+    group.finish();
+}
+
+criterion_group!(
+    benches,
+    bench_finite_interval,
+    bench_chebyshev,
+    bench_infinite_interval
+);
 criterion_main!(benches);

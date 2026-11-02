@@ -11,5 +11,5 @@ pub mod hermite;
 pub mod integrand;
 pub mod laguerre;
 pub mod legendre;
-pub mod matrix;
 pub mod orthogonal_polynomials;
+pub mod polynomial_roots;

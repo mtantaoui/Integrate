@@ -79,24 +79,28 @@ degree at most \\(2n - 1\\) then the rule is exact.
 
 ### Node and weight computation
 
-Nodes and weights are computed via the **Golub-Welsch algorithm**: the \\(n\\) zeros of
-\\(H\_n\\) are the eigenvalues of the symmetric tridiagonal Jacobi matrix with all-zero
-diagonal and off-diagonal entries
+The implementation works with the **orthonormal** Hermite polynomials, which satisfy
 
 \\[
-e\_k = \sqrt{\frac{k}{2}}, \quad k = 1, \ldots, n-1
+\tilde p\_{-1} = 0, \quad \tilde p\_0 = \pi^{-1/4}, \quad
+\tilde p\_j(x) = x\sqrt{\frac{2}{j}}\\,\tilde p\_{j-1}(x) - \sqrt{\frac{j-1}{j}}\\,\tilde p\_{j-2}(x),
+\qquad \tilde p\_n'(x) = \sqrt{2n}\\,\tilde p\_{n-1}(x).
 \\]
 
-The all-zero diagonal directly reflects the symmetry of \\(H\_n\\): eigenvalues come in
-\\(\pm\\) pairs (with \\(0\\) as an unpaired eigenvalue for odd \\(n\\)), halving the
-effective search space. Eigenvalues are located by bisection on Sturm sequences, costing
-\\(O(n)\\) per node and \\(O(n^2)\\) in total.
+Each positive zero is found by **Newton's method**, starting from an asymptotic estimate
+(largest zero first, then extrapolating from the zeros already found). Zeros already found
+are divided out of the polynomial (Maehly's deflation) so the iteration cannot fall back
+onto them, and the number of sign changes in the sequence
+\\(\tilde p\_0(x), \ldots, \tilde p\_n(x)\\) (a Sturm count) confirms which zero was reached.
+The negative zeros follow by symmetry. The weights are then
 
-Once each zero \\(x\_i\\) is known, \\(H\_{n-1}(x\_i)\\) is evaluated via the three-term
-recurrence and the weight \\(A\_i\\) computed directly. For large \\(n\\) the factor
-\\(2^{n+1} \cdot n!\\) overflows `f64`, so the implementation switches to `BigInt`
-arithmetic for the numerator and denominator before converting back. A warning is printed
-to `stderr` if any weight underflows to zero after the conversion.
+\\[
+A\_i = \frac{2}{\tilde p\_n'(x\_i)^2}.
+\\]
+
+Everything is computed in `f64`, so nodes and weights are accurate to machine precision,
+and the recurrence is rescaled whenever it grows large, so nothing overflows for any
+\\(n\\). The total cost is \\(O(n^2)\\).
 
 ## Limitations
 

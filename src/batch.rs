@@ -35,7 +35,7 @@
 
 use std::{fmt::Debug, ops::AddAssign};
 
-use num::{bigint::ToBigInt, Float, ToPrimitive, Unsigned};
+use num::{Float, ToPrimitive, Unsigned};
 
 use crate::{
     gauss_kronrod::{gauss_kronrod, GaussKronrodError},
@@ -303,7 +303,7 @@ where
 pub fn gauss_hermite_rule_batch<Func, F>(func: Func, n: usize) -> F
 where
     Func: FnMut(&mut [F]),
-    F: Float + Debug + Sync + Send + AddAssign + ToBigInt,
+    F: Float + Debug + Sync + Send + AddAssign,
 {
     gauss_rule(&mut Batch::new(func), n, roots_hermite::<F>)
 }

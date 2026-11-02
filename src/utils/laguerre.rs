@@ -1,135 +1,72 @@
-use std::{fmt::Debug, marker::PhantomData, ops::AddAssign};
+//! Gauss-Laguerre nodes and weights.
 
-use num::{one, Float, One, Zero};
+use num::Float;
 
-use super::{
-    matrix::TridiagonalSymmetricFloatMatrix, orthogonal_polynomials::OrthogonalPolynomial,
-};
+use super::polynomial_roots::{cast, find_root, inverse_square, recurrence, Eval};
 
-#[derive(Clone, Debug)]
-struct Laguerre<F: Float> {
-    degree: usize,
-    _x: PhantomData<F>,
+/// Returns `(zeros, weights)` for the $n$-point Gauss-Laguerre quadrature
+/// rule, zeros in ascending order.
+///
+/// $L_n$ is evaluated with the three-term recurrence
+/// $$j\\,L_j(x) = (2j - 1 - x)\\,L_{j-1}(x) - (j - 1)\\,L_{j-2}(x),$$
+/// and $L_n'(x) = n\\,(L_n(x) - L_{n-1}(x)) / x$. Each zero is found by
+/// Newton's method, smallest first, from a guess extrapolated from the zeros
+/// already found, and the weights are
+/// $$w_i = \frac{1}{x_i\\, L_n'(x_i)^2}.$$
+///
+/// Everything is computed in `f64` and nothing overflows for any $n$;
+/// weights smaller than the smallest `f64` underflow to zero.
+pub fn roots_laguerre<F: Float>(n: usize) -> (Vec<F>, Vec<F>) {
+    let (zeros, weights) = laguerre_f64(n);
+    (cast(zeros), cast(weights))
 }
 
-impl<F: Float + Sync + Send + AddAssign + Debug> OrthogonalPolynomial<F> for Laguerre<F> {
-    fn new(degree: usize) -> Self {
-        Laguerre {
-            degree,
-            _x: PhantomData,
-        }
-    }
+fn laguerre_f64(n: usize) -> (Vec<f64>, Vec<f64>) {
+    let nf = n as f64;
 
-    fn eval(&self, x: F) -> F {
-        if self.degree.is_zero() {
-            return F::one();
-        }
-
-        if self.degree.is_one() {
-            return F::one() - x;
-        }
-
-        let mut l_k_1 = F::one(); // L_{k-1}
-        let mut l_k = F::one() - x; // L_k
-
-        let mut l = F::nan();
-
-        for k in 2..=self.degree {
-            let a = F::from(2 * (k - 1) + 1).unwrap();
-            let b = F::from(k - 1).unwrap();
-            let c = F::from(k).unwrap();
-
-            // Three-term recurrence: L_{k+1}(x) = ((2k+1 - x)*L_k(x) - k*L_{k-1}(x)) / (k+1)
-            l = ((a - x) * l_k - b * l_k_1) / c;
-
-            l_k_1 = l_k;
-            l_k = l;
-        }
-
-        l
-    }
-
-    // /// this method used in the process of computing zeros and weights,
-    // /// was implemented for some tests, maybe to be removed later
-    // /// depending on how OrthogonalPolynomial trait is evolving
-    // fn eval_derivative(&self, x: F) -> F {
-    //     if x.is_zero() || self.degree.is_zero() {
-    //         return zero();
-    //     }
-
-    //     let l_n_x = self.eval(x); // L_n(x)
-    //     let l_n_1_x = LaguerrePolynomial::new(self.degree - 1).eval(x); // L_{n-1}(x)
-
-    //     let n = F::from(self.degree).unwrap(); // converting n to Float to compute derivative
-
-    //     (n * l_n_x - n * l_n_1_x) / x
-    // }
-
-    fn zeros(&self) -> Vec<F> {
-        if self.degree.is_zero() {
-            return vec![];
-        }
-        // define the Jacobi matrix (tridiagonal symmetric matrix)
-        // diagonal entries: d_k = 2k + 1  (k = 0, 1, ..., n-1)
-        // off-diagonal entries: e_k = k   (k = 1, ..., n-1)
-        // Eigenvalues of this matrix are the zeros of L_n(x).
-
-        // sub-diagonal: e_k = k
-        let offdiagonal: Vec<F> = (0..self.degree).map(|o| F::from(o).unwrap()).collect();
-
-        // then the diagonal: d_k = 2k + 1
-        let diagonal: Vec<F> = (0..self.degree)
-            .map(|i| {
-                let d = 2 * i + 1;
-                F::from(d).unwrap()
-            })
-            .collect();
-
-        let matrix = TridiagonalSymmetricFloatMatrix::new(diagonal, offdiagonal);
-
-        matrix.eigenvalues()
-    }
-}
-
-/// Returns `(zeros, weights)` for the $n$-point Gauss-Laguerre quadrature rule.
-///
-/// The zeros are the roots of the Laguerre polynomial $L_n(x)$ of degree $n$.
-/// The corresponding weights are given by
-/// $$w_i = \frac{x_i}{(n+1)^2 \\, L_{n+1}(x_i)^2}$$
-/// where $x_i$ are the quadrature nodes.
-///
-/// Prints a warning to stderr if any computed zero or weight underflows (which
-/// can occur for very large $n$).
-pub fn roots_laguerre<F: Float + Debug + Sync + Send + AddAssign>(n: usize) -> (Vec<F>, Vec<F>) {
-    let l_n: Laguerre<F> = Laguerre::new(n);
-    let l_n_plus_1: Laguerre<F> = Laguerre::new(n + 1);
-
-    let zeros = l_n.zeros();
-
-    let n = F::from(n).unwrap();
-    let two = F::one() + F::one();
-
-    let weights: Vec<F> = zeros
-        .iter()
-        .map(|x_i| {
-            // Weight formula: w_i = x_i / ((n+1)^2 * L_{n+1}(x_i)^2)
-            let numerator = *x_i;
-            let denominator = (n + one()).powf(two) * l_n_plus_1.eval(*x_i).powf(two);
-
-            numerator / denominator
+    // L_j = (c_j - x / j) L_{j-1} - d_j L_{j-2}, with c_j = (2j - 1) / j and
+    // d_j = (j - 1) / j (no division in the hot loop).
+    let coeffs: Vec<[f64; 3]> = (1..=n)
+        .map(|j| {
+            let jf = j as f64;
+            [(2.0 * jf - 1.0) / jf, 1.0 / jf, (jf - 1.0) / jf]
         })
         .collect();
 
-    let warn = zeros
-        .as_slice()
-        .iter()
-        .zip(weights.as_slice())
-        .any(|(zero, weight)| (*zero).is_nan() || (*weight).is_nan());
+    // L_n(x), L_n'(x) and the number of zeros of L_n smaller than x.
+    let eval = |x: f64| {
+        let t = recurrence(1.0, &coeffs, |&[c, inv_j, d], p, p_prev| {
+            (c - x * inv_j) * p - d * p_prev
+        });
+        Eval {
+            p: t.p,
+            dp: nf * (t.p - t.p_prev) / x,
+            log_scale: t.log_scale,
+            count: t.sign_changes,
+        }
+    };
 
-    if warn {
-        eprintln!(
-            "Warning: `n` chosen is too big, some values of Laguerre Polynomials weights or zeros are too small and may underflow!"
-        )
+    let mut zeros: Vec<f64> = Vec::with_capacity(n);
+    let mut weights = Vec::with_capacity(n);
+    for i in 0..n {
+        let z = &zeros;
+        // The first three guesses come from Numerical Recipes (`gaulag`);
+        // later ones extrapolate the spacing of the previous three zeros,
+        // which varies smoothly (within ~0.2 spacing).
+        let guess = match i {
+            0 => 3.0 / (1.0 + 2.4 * nf),
+            1 => z[0] + 15.0 / (1.0 + 2.5 * nf),
+            2 => z[1] + (1.0 + 2.55) / 1.9 * (z[1] - z[0]),
+            _ => {
+                let (d1, d2) = (z[i - 1] - z[i - 2], z[i - 2] - z[i - 3]);
+                z[i - 1] + d1 * d1 / d2
+            }
+        };
+        // All zeros are positive.
+        let anchor = z.last().copied().unwrap_or(0.0);
+        let (x, e) = find_root("Gauss-Laguerre", anchor, guess, z, eval);
+        zeros.push(x);
+        weights.push(inverse_square(e.dp, e.log_scale) / x);
     }
 
     (zeros, weights)
@@ -137,57 +74,7 @@ pub fn roots_laguerre<F: Float + Debug + Sync + Send + AddAssign>(n: usize) -> (
 
 #[cfg(test)]
 mod laguerre_tests {
-
     use super::*;
-
-    const EPSILON: f64 = 10e-10;
-
-    const L_N_X: &[f64; 17] = &[
-        1.0,
-        0.0000000000000000E+00,
-        -5E-1,
-        -6.666_666_666_666_667E-1,
-        -6.25E-1,
-        -4.666_666_666_666_667E-1,
-        -2.569_444_444_444_444E-1,
-        -4.047_619_047_619_048E-2,
-        1.539_930_555_555_556E-1,
-        3.097_442_680_776_014E-1,
-        4.189_459_325_396_825E-1,
-        4.801_341_790_925_124E-1,
-        4.962_122_235_082_305E-1,
-        -4.455_729_166_666_667E-1,
-        8.5E-1,
-        -3.166_666_666_666_667,
-        3.433_333_333_333_333E1,
-    ];
-
-    // const L_N_X_DERIV: &[f64; 17] = &[
-    //     0.0,
-    //     -1.0,
-    //     -1.0,
-    //     -0.5,
-    //     0.16666666666666785,
-    //     0.7916666666666679,
-    //     1.258333333333331,
-    //     1.5152777777777793,
-    //     1.5557539682539598,
-    //     1.4017609126984052,
-    //     1.092016644620804,
-    //     0.673070712081147,
-    //     0.19293653298857372,
-    //     -1.1484374999999991,
-    //     -0.8749999999999991,
-    //     -1.8749999999999991,
-    //     11.666666666666785,
-    // ];
-
-    const N_VALUES: &[usize; 17] = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 5, 5, 5, 5];
-
-    const X_VALUES: &[f64; 17] = &[
-        1.0E+00, 1.0E+00, 1.0E+00, 1.0E+00, 1.0E+00, 1.0E+00, 1.0E+00, 1.0E+00, 1.0E+00, 1.0E+00,
-        1.0E+00, 1.0E+00, 1.0E+00, 0.5E+00, 3.0E+00, 5.0E+00, 1.0E+01,
-    ];
 
     // computed using scipy roots_laguerre
     const FIRST_100_LAGUERRE_ROOTS: [f64; 100] = [
@@ -397,43 +284,68 @@ mod laguerre_tests {
     ];
 
     #[test]
-    fn test_laguerre_polynomial_zeros() {
-        const EPSILON: f64 = 10e-5;
-
-        let n = 100;
-        let lag: Laguerre<f64> = Laguerre::new(n);
-
-        let lag_zeros = lag.zeros();
-
-        FIRST_100_LAGUERRE_ROOTS
-            .into_iter()
-            .zip(lag_zeros)
-            .for_each(|(test_zero, zero)| assert!((test_zero - zero).abs() < EPSILON))
+    fn matches_scipy_n100() {
+        // The tables have 9 significant digits and list the zeros in descending order.
+        let (zeros, weights) = roots_laguerre::<f64>(100);
+        let rel = |a: f64, b: f64| ((a - b) / b).abs();
+        for (i, (x, w)) in zeros.iter().zip(&weights).rev().enumerate() {
+            assert!(rel(*x, FIRST_100_LAGUERRE_ROOTS[i]) < 1e-8, "x[{i}] = {x}");
+            assert!(
+                rel(*w, FIRST_100_LAGUERRE_WEIGHTS[i]) < 1e-8,
+                "w[{i}] = {w}"
+            );
+        }
     }
 
     #[test]
-    fn test_laguerre_polynomial_weights() {
-        const EPSILON: f64 = 10e-5;
-
-        let n = 100;
-        let (_, weights) = roots_laguerre::<f64>(n);
-
-        FIRST_100_LAGUERRE_WEIGHTS
-            .into_iter()
-            .zip(weights)
-            .for_each(|(test_weight, weight)| assert!((test_weight - weight).abs() < EPSILON))
+    fn reference_values_n5() {
+        // scipy.special.roots_laguerre(5)
+        let x = [
+            0.263_560_319_718_140_87,
+            1.413_403_059_106_516_8,
+            3.596_425_771_040_722,
+            7.085_810_005_858_837,
+            12.640_800_844_275_783,
+        ];
+        let w = [
+            0.521_755_610_582_808_7,
+            0.398_666_811_083_176,
+            0.075_942_449_681_707_6,
+            0.003_611_758_679_922_048_3,
+            2.336_997_238_577_623e-5,
+        ];
+        let (zeros, weights) = roots_laguerre::<f64>(5);
+        for i in 0..5 {
+            assert!(
+                ((zeros[i] - x[i]) / x[i]).abs() < 1e-14,
+                "x[{i}] = {}",
+                zeros[i]
+            );
+            assert!(
+                ((weights[i] - w[i]) / w[i]).abs() < 1e-13,
+                "w[{i}] = {}",
+                weights[i]
+            );
+        }
     }
 
     #[test]
-    fn test_eval_laguerre() {
-        for ((&ln_test, &n), &x) in L_N_X.iter().zip(N_VALUES).zip(X_VALUES) {
-            let lag: Laguerre<f64> = Laguerre::new(n);
-
-            let ln = lag.eval(x);
-
-            let is_close = (ln - ln_test).abs() < EPSILON;
-
-            assert!(is_close)
+    fn moments_are_exact() {
+        // sum_i w_i x_i^k = k!, exact for k < 2n.
+        for n in [1_usize, 2, 3, 4, 5, 10, 20, 50, 100, 200, 500, 1000, 2000] {
+            let (x, w) = roots_laguerre::<f64>(n);
+            assert!(x.windows(2).all(|p| p[0] < p[1]), "n={n}: zeros not sorted");
+            let mut exact = 1.0;
+            for k in 0..(2 * n as i32).min(8) {
+                if k > 0 {
+                    exact *= k as f64;
+                }
+                let sum: f64 = x.iter().zip(&w).map(|(x, w)| w * x.powi(k)).sum();
+                assert!(
+                    ((sum - exact) / exact).abs() < 1e-12,
+                    "n={n} k={k}: {sum} vs {exact}"
+                );
+            }
         }
     }
 }
