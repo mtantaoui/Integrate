@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-11-02
+
 ### Changed
 - Gauss-Hermite and Gauss-Laguerre nodes and weights are now computed by Newton's method on the polynomial recurrence (with deflation and Sturm-count checks) instead of eigenvalue bisection: accurate to machine precision (previously ~1e-7) and 3–20× faster
 - `gauss_hermite_rule` and `gauss_hermite_rule_batch` no longer require `F: ToBigInt`
@@ -71,7 +73,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Wrong sign in Gauss-Hermite weight function documentation
 - Wrong integration limits in Gauss-Chebyshev documentation
 
-[Unreleased]: https://github.com/mtantaoui/Integrate/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/mtantaoui/Integrate/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/mtantaoui/Integrate/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mtantaoui/Integrate/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/mtantaoui/Integrate/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/mtantaoui/Integrate/compare/v0.2.0...v0.3.0
