@@ -112,6 +112,18 @@
 //! assert!((result - (std::f64::consts::E - 1.0)).abs() < 1e-6);
 //! ```
 //!
+//! To evaluate many integrals, create a rule once and reuse it:
+//!
+//! ```rust
+//! use integrate::prelude::*;
+//! let rule = GaussLegendre::<f64>::new(20)?;
+//! for theta in [0.5, 1.0, 2.0] {
+//!     let result = rule.integrate(|x| (theta * x).exp(), 0.0, 1.0);
+//!     assert!((result - (theta.exp() - 1.0) / theta).abs() < 1e-14);
+//! }
+//! # Ok::<(), IntegrateError>(())
+//! ```
+//!
 //! # Caveats
 //!
 //! All of the numerical integration techniques listed above assume that
@@ -157,3 +169,30 @@ pub mod sampled;
 mod utils;
 
 pub use error::IntegrateError;
+
+/// Compiles and runs the examples of the README and the book with `cargo test --doc`.
+#[cfg(doctest)]
+mod documentation_examples {
+    macro_rules! pages {
+        ($($name:ident: $path:literal,)*) => {
+            $(#[doc = include_str!($path)] mod $name {})*
+        };
+    }
+    pages! {
+        readme: "../README.md",
+        getting_started: "../book/src/getting_started.md",
+        optimizer: "../book/src/optimizer.md",
+        rectangle_rule: "../book/src/newton_cotes/rectangle_rule.md",
+        trapezoidal_rule: "../book/src/newton_cotes/trapezoidal_rule.md",
+        simpson_rule: "../book/src/newton_cotes/simpson_rule.md",
+        newton_rule: "../book/src/newton_cotes/newton_rule.md",
+        gauss_legendre: "../book/src/gauss_quadrature/gauss_legendre.md",
+        gauss_chebyshev: "../book/src/gauss_quadrature/gauss_chebyshev.md",
+        gauss_laguerre: "../book/src/gauss_quadrature/gauss_laguerre.md",
+        gauss_hermite: "../book/src/gauss_quadrature/gauss_hermite.md",
+        gauss_kronrod: "../book/src/gauss_quadrature/gauss_kronrod.md",
+        nodes: "../book/src/gauss_quadrature/nodes.md",
+        adaptive_simpson: "../book/src/adaptive_quadrature/adaptive_simpson.md",
+        romberg: "../book/src/romberg.md",
+    }
+}

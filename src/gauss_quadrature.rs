@@ -2,8 +2,15 @@
 //!
 //! Gaussian quadrature approximates $\int f(x)\\,w(x)\\,dx$ by evaluating $f$ at $n$
 //! carefully chosen nodes $x_i$ and forming a weighted sum $\sum_{i=1}^n w_i f(x_i)$.
-//! The nodes are zeros of the corresponding orthogonal polynomial; the weights are derived
-//! from the Golub-Welsch algorithm (eigenvalues of the Jacobi tridiagonal matrix).
+//! The nodes are the zeros of the corresponding orthogonal polynomial. They are computed
+//! together with the weights:
+//!
+//! - **Legendre:** from tables for $n \le 100$, and Bogaert's asymptotic formula above;
+//! - **Hermite and Laguerre:** by Newton's method on the three-term recurrence;
+//! - **Chebyshev:** from closed forms.
+//!
+//! The functions in this module compute the nodes on every call. To evaluate many integrals,
+//! use the types in [`rules`](crate::rules), which compute them once.
 
 use num::{Float, ToPrimitive, Unsigned};
 

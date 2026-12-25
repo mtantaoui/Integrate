@@ -20,7 +20,48 @@ approximate the integral of a function $f(x)$. The most commonly used algorithms
 are Newton-Cotes formulas, Romberg's method, Gaussian quadrature, and to
 lesser extents Hermite's formulas and certain adaptive techniques.
 
+## Quick start
+
+```toml
+[dependencies]
+integrate = "0.5"
+```
+
+Create a rule once, then reuse it for as many integrals as you need:
+
+```rust
+use integrate::rules::GaussLegendre;
+
+// 20 nodes, computed once
+let rule = GaussLegendre::<f64>::new(20).unwrap();
+
+// ∫₀¹ e^(θx) dx for several θ
+for theta in [0.5, 1.0, 2.0] {
+    let integral = rule.integrate(|x| (theta * x).exp(), 0.0, 1.0);
+    println!("{integral:.12}");
+}
+```
+
+For a single integral, call a function directly:
+
+```rust
+use integrate::prelude::*;
+
+let integral = simpson_rule(|x: f64| x.sin(), 0.0, 1.0, 100_usize);
+let (value, error) = gauss_kronrod_rule(|x: f64| x.exp(), 0.0, 1.0, KronrodPoints::G7K15);
+```
+
+The [book](https://mtantaoui.github.io/Integrate/) explains each method, and how to
+[use the crate inside an optimizer](https://mtantaoui.github.io/Integrate/optimizer.html).
+
 ## Features
+
+- **Reusable rules** that compute their nodes once, never panic on invalid limits, and can
+  evaluate batches of nodes, several integrals in one pass, or expected values under a normal
+  distribution.
+- **Integrals of sampled data**, such as measurements or simulated trajectories.
+- **Nodes and weights** of the Gauss rules, for building your own sums.
+- **Batch integrands** that evaluate a whole slice of nodes at once, for example with SIMD.
 
 Integrate supports a variety of numerical integration techniques:
 
@@ -38,6 +79,7 @@ Integrate supports a variety of numerical integration techniques:
   - Gauss-Hermite.
   - Gauss-Chebyshev First Kind.
   - Gauss-Chebyshev Second Kind.
+  - Gauss-Kronrod, with an error estimate.
 
 - Adaptive Methods:
 
@@ -77,15 +119,6 @@ any of the numerical algorithms.
   of the function. The interval of integration can also be split into subintervals
   in which each subinterval is half a wave length and the algorithm is applied
   to each subinterval.
-
-### Installation
-
-To use the `Integrate` crate in your Rust project, add the following line to your `Cargo.toml`:
-
-```toml
-[dependencies]
-integrate = "0.4"
-```
 
 ### Contribution
 

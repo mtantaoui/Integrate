@@ -4,6 +4,8 @@
 
 - [Getting Started](./getting_started.md)
 
+- [Using Integrate inside an optimizer](./optimizer.md)
+
 - [Newton-Cotes method](./newton-cotes.md)
 
   - [Rectangle rule](newton_cotes/rectangle_rule.md)
@@ -18,6 +20,7 @@
   - [Gauss Laguerre](gauss_quadrature/gauss_laguerre.md)
   - [Gauss Hermite](gauss_quadrature/gauss_hermite.md)
   - [Gauss Kronrod](gauss_quadrature/gauss_kronrod.md)
+  - [Nodes and weights](gauss_quadrature/nodes.md)
 
 - [Adaptive quadrature](./adaptive_quadrature.md)
 

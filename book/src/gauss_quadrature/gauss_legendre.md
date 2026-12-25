@@ -102,9 +102,10 @@ degree at most \\(2n - 1\\) — then the rule is exact.
 
 ### Node and weight computation
 
-Most Gauss quadrature rules compute nodes and weights by building a tridiagonal Jacobi
-matrix and finding its eigenvalues (Golub-Welsch algorithm), which costs \\(O(n^2)\\) in
-total. The Legendre rule in this crate uses a different strategy that delivers each node
+Nodes and weights of Gauss quadrature rules are often computed by building a tridiagonal
+Jacobi matrix and finding its eigenvalues (Golub-Welsch algorithm), which costs
+\\(O(n^2)\\) in total. This crate does not use it: the Hermite and Laguerre rules use Newton's
+method, the Chebyshev rules have closed forms, and the Legendre rule uses a different strategy that delivers each node
 and weight independently in \\(O(1)\\) time, regardless of \\(n\\):
 
 - **\\(n \leq 100\\):** each \\((x\_i, A\_i)\\) pair is read directly from a precomputed
