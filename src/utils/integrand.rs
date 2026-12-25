@@ -3,7 +3,7 @@
 //! Every fixed-node rule is written once, as a function generic over
 //! [`Integrand`], and computes $\sum_i w_i f(x_i)$ through
 //! [`Integrand::accumulate`]. The public scalar rules wrap the user's
-//! `Fn(F1) -> F2` in [`Scalar`]; the `_batch` rules wrap the user's
+//! `Fn(F) -> F` in [`Scalar`]; the `_batch` rules wrap the user's
 //! `FnMut(&mut [F])` in [`Batch`].
 
 use std::ops::Range;
@@ -46,23 +46,19 @@ fn add_weighted<const W: usize>(sums: &mut [f64; W], w: [f64; W], fx: f64) {
     }
 }
 
-/// Point-wise integrand `Fn(F1) -> F2`, evaluated one node at a time.
-///
-/// The value is converted straight to `f64`, so an `f32 -> f64` integrand
-/// keeps its full output precision.
+/// Point-wise integrand `Fn(F) -> F`, evaluated one node at a time.
 pub struct Scalar<Func>(pub Func);
 
-impl<F1, F2, Func> Integrand<F1> for Scalar<Func>
+impl<F, Func> Integrand<F> for Scalar<Func>
 where
-    F1: Float,
-    F2: Float,
-    Func: Fn(F1) -> F2,
+    F: Float,
+    Func: Fn(F) -> F,
 {
     #[inline]
     fn accumulate<const W: usize>(
         &mut self,
         range: Range<usize>,
-        node: impl Fn(usize) -> F1,
+        node: impl Fn(usize) -> F,
         weight: impl Fn(usize) -> [f64; W],
         sums: &mut [f64; W],
     ) {
@@ -127,6 +123,12 @@ where
             start += len;
         }
     }
+}
+
+/// Converts a result accumulated in `f64` to the caller's float type.
+#[inline]
+pub fn to_float<F: Float>(value: f64) -> F {
+    F::from(value).expect("failed to convert integral to float")
 }
 
 /// `n * per + 1`, panicking with a clear message instead of overflowing.

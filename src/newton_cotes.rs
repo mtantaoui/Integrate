@@ -7,7 +7,7 @@ use num::{Float, ToPrimitive, Unsigned};
 
 use crate::utils::{
     checkers::check_newton_method_args,
-    integrand::{node_count, Integrand, Scalar},
+    integrand::{node_count, to_float, Integrand, Scalar},
 };
 
 /// Converts a node index to `F`.
@@ -66,20 +66,20 @@ fn endpoints<F: Float>(f: &mut impl Integrand<F>, a: F, b: F, weight: f64, sum: 
 ///
 /// # Resources
 /// [Methods of numerical Integration (2nd edition), by Philip J. Davis and Philip Rabinowitz.](https://www.cambridge.org/core/journals/mathematical-gazette/article/abs/methods-of-numerical-integration-2nd-edition-by-philip-j-davis-and-philip-rabinowitz-pp-612-3650-1984-isbn-0122063600-academic-press/C331158D0392E1D5CD9B0C6ED4EE5F43)
-pub fn rectangle_rule<Func, F1: Float, F2: Float, U: Unsigned + ToPrimitive + Copy>(
+pub fn rectangle_rule<Func, F: Float, U: Unsigned + ToPrimitive + Copy>(
     func: Func,
-    lower_limit: F1,
-    upper_limit: F1,
+    lower_limit: F,
+    upper_limit: F,
     n_intervals: U,
-) -> f64
+) -> F
 where
-    Func: Fn(F1) -> F2,
+    Func: Fn(F) -> F,
 {
     rectangle(&mut Scalar(func), lower_limit, upper_limit, n_intervals)
 }
 
 /// Composite midpoint rule, shared by [`rectangle_rule`] and its batch variant.
-pub(crate) fn rectangle<F, U>(f: &mut impl Integrand<F>, a: F, b: F, n_intervals: U) -> f64
+pub(crate) fn rectangle<F, U>(f: &mut impl Integrand<F>, a: F, b: F, n_intervals: U) -> F
 where
     F: Float,
     U: Unsigned + ToPrimitive + Copy,
@@ -92,7 +92,7 @@ where
 
     let [sum] = f.weighted_sums(n, |i| a + (index::<F>(i) + half) * h, |_| [1.0]);
 
-    sum * h.to_f64().unwrap()
+    to_float(sum * h.to_f64().unwrap())
 }
 
 /// Approximates $\int_a^b f(x)\\,dx$ using the composite trapezoidal rule.
@@ -132,14 +132,14 @@ where
 ///
 /// # Resources
 /// [Methods of numerical Integration (2nd edition), by Philip J. Davis and Philip Rabinowitz.](https://www.cambridge.org/core/journals/mathematical-gazette/article/abs/methods-of-numerical-integration-2nd-edition-by-philip-j-davis-and-philip-rabinowitz-pp-612-3650-1984-isbn-0122063600-academic-press/C331158D0392E1D5CD9B0C6ED4EE5F43)
-pub fn trapezoidal_rule<Func, F1: Float, F2: Float, U: Unsigned + ToPrimitive + Copy>(
+pub fn trapezoidal_rule<Func, F: Float, U: Unsigned + ToPrimitive + Copy>(
     func: Func,
-    lower_limit: F1,
-    upper_limit: F1,
+    lower_limit: F,
+    upper_limit: F,
     n_intervals: U,
-) -> f64
+) -> F
 where
-    Func: Fn(F1) -> F2,
+    Func: Fn(F) -> F,
 {
     trapezoidal(&mut Scalar(func), lower_limit, upper_limit, n_intervals)
 }
@@ -149,7 +149,7 @@ where
 /// Nodes $x_i = a + ih$, $i = 0, \dots, n$ (with $x_n = b$ exactly); weights
 /// $\tfrac12, 1, \dots, 1, \tfrac12$.
 /// Interior nodes are summed first, then the two endpoints.
-pub(crate) fn trapezoidal<F, U>(f: &mut impl Integrand<F>, a: F, b: F, n_intervals: U) -> f64
+pub(crate) fn trapezoidal<F, U>(f: &mut impl Integrand<F>, a: F, b: F, n_intervals: U) -> F
 where
     F: Float,
     U: Unsigned + ToPrimitive + Copy,
@@ -165,7 +165,7 @@ where
     f.accumulate(1..n, |i| a + index::<F>(i) * h, |_| [1.0], &mut sum);
     endpoints(f, a, b, 0.5, &mut sum);
 
-    sum[0] * h.to_f64().unwrap()
+    to_float(sum[0] * h.to_f64().unwrap())
 }
 
 /// Approximates $\int_a^b f(x)\\,dx$ using the composite Simpson's rule.
@@ -208,14 +208,14 @@ where
 ///
 /// # Resources
 /// [Methods of numerical Integration (2nd edition), by Philip J. Davis and Philip Rabinowitz.](https://www.cambridge.org/core/journals/mathematical-gazette/article/abs/methods-of-numerical-integration-2nd-edition-by-philip-j-davis-and-philip-rabinowitz-pp-612-3650-1984-isbn-0122063600-academic-press/C331158D0392E1D5CD9B0C6ED4EE5F43)
-pub fn simpson_rule<Func, F1: Float, F2: Float, U: Unsigned + ToPrimitive + Copy>(
+pub fn simpson_rule<Func, F: Float, U: Unsigned + ToPrimitive + Copy>(
     f: Func,
-    a: F1,
-    b: F1,
+    a: F,
+    b: F,
     n: U,
-) -> f64
+) -> F
 where
-    Func: Fn(F1) -> F2,
+    Func: Fn(F) -> F,
 {
     simpson(&mut Scalar(f), a, b, n)
 }
@@ -225,7 +225,7 @@ where
 /// Nodes $a + jh/2$, $j = 0, \dots, 2n$ (with the last one $= b$ exactly);
 /// weights $1, 4, 2, 4, \dots, 2, 4, 1$, scaled by $h/6$.
 /// Interior nodes are summed first, then the two endpoints.
-pub(crate) fn simpson<F, U>(f: &mut impl Integrand<F>, a: F, b: F, n: U) -> f64
+pub(crate) fn simpson<F, U>(f: &mut impl Integrand<F>, a: F, b: F, n: U) -> F
 where
     F: Float,
     U: Unsigned + ToPrimitive + Copy,
@@ -246,7 +246,7 @@ where
     );
     endpoints(f, a, b, 1.0, &mut sum);
 
-    sum[0] * h.to_f64().unwrap() / 6.0
+    to_float(sum[0] * h.to_f64().unwrap() / 6.0)
 }
 
 /// Approximates $\int_a^b f(x)\\,dx$ using the composite Newton's 3/8 rule.
@@ -289,14 +289,14 @@ where
 ///
 /// # Resources
 /// [Methods of numerical Integration (2nd edition), by Philip J. Davis and Philip Rabinowitz.](https://www.cambridge.org/core/journals/mathematical-gazette/article/abs/methods-of-numerical-integration-2nd-edition-by-philip-j-davis-and-philip-rabinowitz-pp-612-3650-1984-isbn-0122063600-academic-press/C331158D0392E1D5CD9B0C6ED4EE5F43)
-pub fn newton_rule<Func, F1: Float, F2: Float, U: Unsigned + ToPrimitive + Copy>(
+pub fn newton_rule<Func, F: Float, U: Unsigned + ToPrimitive + Copy>(
     func: Func,
-    lower_limit: F1,
-    upper_limit: F1,
+    lower_limit: F,
+    upper_limit: F,
     n_intervals: U,
-) -> f64
+) -> F
 where
-    Func: Fn(F1) -> F2,
+    Func: Fn(F) -> F,
 {
     newton(&mut Scalar(func), lower_limit, upper_limit, n_intervals)
 }
@@ -306,7 +306,7 @@ where
 /// Nodes $a + jh/3$, $j = 0, \dots, 3n$ (with the last one $= b$ exactly);
 /// weights $1, 3, 3, 2, 3, 3, 2, \dots, 3, 3, 1$, scaled by $h/8$.
 /// Interior nodes are summed first, then the two endpoints.
-pub(crate) fn newton<F, U>(f: &mut impl Integrand<F>, a: F, b: F, n_intervals: U) -> f64
+pub(crate) fn newton<F, U>(f: &mut impl Integrand<F>, a: F, b: F, n_intervals: U) -> F
 where
     F: Float,
     U: Unsigned + ToPrimitive + Copy,
@@ -333,7 +333,7 @@ where
     }
     endpoints(f, a, b, 1.0, &mut sum);
 
-    sum[0] * h.to_f64().unwrap() / 8.0
+    to_float(sum[0] * h.to_f64().unwrap() / 8.0)
 }
 
 #[cfg(test)]
@@ -370,7 +370,7 @@ mod rectangle_rule_tests {
         let a = 0.0;
         let b = 1.0;
 
-        let integral = rectangle_rule(square, a, b, NUM_STEPS);
+        let integral = rectangle_rule(|x: f64| square(x as f32), a, b, NUM_STEPS);
 
         let analytic_result: f64 = 1.0 / 3.0;
 
@@ -387,7 +387,7 @@ mod rectangle_rule_tests {
         let a = 0.0;
         let b = 1.0;
 
-        let integral = rectangle_rule(square, a, b, NUM_STEPS);
+        let integral = rectangle_rule(|x: f64| square(x) as f64, a, b, NUM_STEPS);
 
         let analytic_result: f64 = 1.0 / 3.0;
 
@@ -403,11 +403,11 @@ mod rectangle_rule_tests {
         let a = 0.0;
         let b = 1.0;
 
-        let integral = rectangle_rule(square, a, b, NUM_STEPS);
+        let integral: f32 = rectangle_rule(square, a, b, NUM_STEPS);
 
         let analytic_result: f64 = 1.0 / 3.0;
 
-        assert!((integral - analytic_result).abs() < EPSILON);
+        assert!((integral as f64 - analytic_result).abs() < EPSILON);
     }
 
     // #[bench]
@@ -476,7 +476,7 @@ mod trapezoidal_rule_tests {
         let a = 0.0;
         let b = 1.0;
 
-        let integral = trapezoidal_rule(square, a, b, NUM_STEPS);
+        let integral = trapezoidal_rule(|x: f64| square(x as f32), a, b, NUM_STEPS);
 
         let analytic_result: f64 = 1.0 / 3.0;
 
@@ -493,7 +493,7 @@ mod trapezoidal_rule_tests {
         let a = 0.0;
         let b = 1.0;
 
-        let integral = trapezoidal_rule(square, a, b, NUM_STEPS);
+        let integral = trapezoidal_rule(|x: f64| square(x) as f64, a, b, NUM_STEPS);
 
         let analytic_result: f64 = 1.0 / 3.0;
 
@@ -510,11 +510,11 @@ mod trapezoidal_rule_tests {
         let a = 0.0;
         let b = 1.0;
 
-        let integral = trapezoidal_rule(square, a, b, NUM_STEPS);
+        let integral: f32 = trapezoidal_rule(square, a, b, NUM_STEPS);
 
         let analytic_result: f64 = 1.0 / 3.0;
 
-        assert!((integral - analytic_result).abs() < EPSILON);
+        assert!((integral as f64 - analytic_result).abs() < EPSILON);
     }
 
     // #[bench]
@@ -584,7 +584,7 @@ mod simpson_rule_tests {
         let a = 0.0;
         let b = 1.0;
 
-        let integral = simpson_rule(square, a, b, NUM_STEPS);
+        let integral = simpson_rule(|x: f64| square(x as f32), a, b, NUM_STEPS);
 
         let analytic_result: f64 = 1.0 / 3.0;
 
@@ -601,7 +601,7 @@ mod simpson_rule_tests {
         let a = 0.0;
         let b = 1.0;
 
-        let integral = simpson_rule(square, a, b, NUM_STEPS);
+        let integral = simpson_rule(|x: f64| square(x) as f64, a, b, NUM_STEPS);
 
         let analytic_result: f64 = 1.0 / 3.0;
 
@@ -618,11 +618,11 @@ mod simpson_rule_tests {
         let a = 0.0;
         let b = 1.0;
 
-        let integral = simpson_rule(square, a, b, NUM_STEPS);
+        let integral: f32 = simpson_rule(square, a, b, NUM_STEPS);
 
         let analytic_result: f64 = 1.0 / 3.0;
 
-        assert!((integral - analytic_result).abs() < EPSILON);
+        assert!((integral as f64 - analytic_result).abs() < EPSILON);
     }
 
     // #[bench]
@@ -693,7 +693,7 @@ mod newton_rule_tests {
         let a = 0.0;
         let b = 1.0;
 
-        let integral = newton_rule(square, a, b, NUM_STEPS);
+        let integral = newton_rule(|x: f64| square(x as f32), a, b, NUM_STEPS);
 
         let analytic_result: f64 = 1.0 / 3.0;
 
@@ -710,7 +710,7 @@ mod newton_rule_tests {
         let a = 0.0;
         let b = 1.0;
 
-        let integral = newton_rule(square, a, b, NUM_STEPS);
+        let integral = newton_rule(|x: f64| square(x) as f64, a, b, NUM_STEPS);
 
         let analytic_result: f64 = 1.0 / 3.0;
 
@@ -727,11 +727,11 @@ mod newton_rule_tests {
         let a = 0.0;
         let b = 1.0;
 
-        let integral = newton_rule(square, a, b, NUM_STEPS);
+        let integral: f32 = newton_rule(square, a, b, NUM_STEPS);
 
         let analytic_result: f64 = 1.0 / 3.0;
 
-        assert!((integral - analytic_result).abs() < EPSILON);
+        assert!((integral as f64 - analytic_result).abs() < EPSILON);
     }
 
     // #[bench]

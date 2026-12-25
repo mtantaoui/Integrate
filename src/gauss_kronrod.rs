@@ -14,11 +14,11 @@
 
 use std::fmt;
 
-use num::{Float, ToPrimitive};
+use num::Float;
 
 use crate::utils::{
     checkers::check_gauss_rule_with_limits,
-    integrand::{node_count, Integrand, Scalar},
+    integrand::{node_count, to_float, Integrand, Scalar},
 };
 
 /// Error returned when the Gauss-Kronrod abscissa Newton iteration fails to
@@ -390,16 +390,15 @@ fn kronrod_nodes(n: usize, eps: f64) -> Result<KronrodData, GaussKronrodError> {
 /// * [QUADPACK](https://en.wikipedia.org/wiki/QUADPACK)
 /// * Piessens, Branders, "A Note on the Optimal Addition of Abscissas to
 ///   Quadrature Formulas of Gauss and Lobatto", *Math. Comp.* 28 (1974).
-pub fn gauss_kronrod_rule<Func, F1, F2>(
+pub fn gauss_kronrod_rule<Func, F>(
     func: Func,
-    lower_limit: F1,
-    upper_limit: F1,
+    lower_limit: F,
+    upper_limit: F,
     n: usize,
-) -> Result<(f64, f64), GaussKronrodError>
+) -> Result<(F, F), GaussKronrodError>
 where
-    F1: Float + ToPrimitive,
-    F2: Float + ToPrimitive,
-    Func: Fn(F1) -> F2,
+    F: Float,
+    Func: Fn(F) -> F,
 {
     gauss_kronrod(&mut Scalar(func), lower_limit, upper_limit, n)
 }
@@ -411,7 +410,7 @@ pub(crate) fn gauss_kronrod<F: Float>(
     lower_limit: F,
     upper_limit: F,
     n: usize,
-) -> Result<(f64, f64), GaussKronrodError> {
+) -> Result<(F, F), GaussKronrodError> {
     check_gauss_rule_with_limits(lower_limit, upper_limit, n);
 
     let a = lower_limit.to_f64().unwrap();
@@ -448,7 +447,7 @@ pub(crate) fn gauss_kronrod<F: Float>(
     let integral = half_len * gk_sum;
     let error = (half_len * (gk_sum - g_sum)).abs();
 
-    Ok((integral, error))
+    Ok((to_float(integral), to_float(error)))
 }
 
 #[cfg(test)]
@@ -494,9 +493,7 @@ mod tests {
 
     #[test]
     fn test_f32_input() {
-        // Verify the generic float path works for f32 input / f64 output.
-        let (integral, _) =
-            gauss_kronrod_rule(|x: f32| (x * x) as f64, 0.0_f32, 1.0_f32, 7).unwrap();
+        let (integral, _): (f32, f32) = gauss_kronrod_rule(|x| x * x, 0.0, 1.0, 7).unwrap();
         assert!((integral - 1.0 / 3.0).abs() < 1e-6);
     }
 

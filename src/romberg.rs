@@ -9,7 +9,7 @@ use num::{Float, ToPrimitive, Unsigned};
 
 use crate::utils::{
     checkers::check_newton_method_args,
-    integrand::{Integrand, Scalar},
+    integrand::{to_float, Integrand, Scalar},
 };
 
 /// Largest accepted number of Romberg columns.
@@ -69,17 +69,11 @@ pub const MAX_ROMBERG_COLUMNS: usize = 32;
 /// # Resources
 /// * [Methods of numerical Integration (2nd edition), by Philip J. Davis and Philip Rabinowitz.](https://www.cambridge.org/core/journals/mathematical-gazette/article/abs/methods-of-numerical-integration-2nd-edition-by-philip-j-davis-and-philip-rabinowitz-pp-612-3650-1984-isbn-0122063600-academic-press/C331158D0392E1D5CD9B0C6ED4EE5F43)
 /// * [Romberg's method](https://en.wikipedia.org/wiki/Romberg%27s_method)
-pub fn romberg_method<Func, F1, F2, U>(
-    func: Func,
-    lower_limit: F1,
-    upper_limit: F1,
-    n_columns: U,
-) -> f64
+pub fn romberg_method<Func, F, U>(func: Func, lower_limit: F, upper_limit: F, n_columns: U) -> F
 where
-    F1: Float,
-    F2: Float,
+    F: Float,
     U: Unsigned + ToPrimitive + Copy,
-    Func: Fn(F1) -> F2,
+    Func: Fn(F) -> F,
 {
     romberg(&mut Scalar(func), lower_limit, upper_limit, n_columns)
 }
@@ -93,7 +87,7 @@ pub(crate) fn romberg<F, U>(
     lower_limit: F,
     upper_limit: F,
     n_columns: U,
-) -> f64
+) -> F
 where
     F: Float,
     U: Unsigned + ToPrimitive + Copy,
@@ -144,7 +138,7 @@ where
         std::mem::swap(&mut prev, &mut curr);
     }
 
-    prev[n - 1]
+    to_float(prev[n - 1])
 }
 
 #[cfg(test)]
@@ -181,7 +175,7 @@ mod tests {
         let a = 0.0;
         let b = 1.0;
 
-        let integral = romberg_method(square, a, b, NUM_STEPS);
+        let integral = romberg_method(|x: f64| square(x as f32), a, b, NUM_STEPS);
 
         let analytic_result: f64 = 1.0.div(3.0);
 
@@ -197,7 +191,7 @@ mod tests {
         let a = 0.0;
         let b = 1.0;
 
-        let integral = romberg_method(square, a, b, NUM_STEPS);
+        let integral = romberg_method(|x: f64| square(x) as f64, a, b, NUM_STEPS);
 
         let analytic_result: f64 = 1.0.div(3.0);
 
@@ -213,11 +207,11 @@ mod tests {
         let a = 0.0;
         let b = 1.0;
 
-        let integral = romberg_method(square, a, b, NUM_STEPS);
+        let integral: f32 = romberg_method(square, a, b, NUM_STEPS);
 
         let analytic_result: f64 = 1.0.div(3.0);
 
-        assert!((integral - analytic_result).abs() < EPSILON);
+        assert!((integral as f64 - analytic_result).abs() < EPSILON);
     }
 
     #[test]

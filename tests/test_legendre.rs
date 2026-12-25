@@ -70,7 +70,7 @@ fn test_problem_f32(problem: Problem<f32>) {
     let (a, b) = problem.limits;
     let n: usize = N;
 
-    let result = legendre_rule(f, a, b, n) as f32;
+    let result = legendre_rule(f, a, b, n);
 
     let test_passed = problem.check_result(result);
     let test_result = if test_passed { "passed" } else { "failed" };

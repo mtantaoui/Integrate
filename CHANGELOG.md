@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **Breaking:** `adaptive_simpson_method` returns `IntegrateError::ToleranceNotReached` instead of `AdaptiveSimpsonError`, which could not be named outside the crate
+- **Breaking:** every rule now takes an `F -> F` integrand and returns `F`. The Newton-Cotes, Romberg, Gauss-Legendre and Gauss-Kronrod rules and their `_batch` forms used to return `f64`, and the scalar forms accepted `F1 -> F2`. `f64` code is unaffected unless it names the generic parameters; `f32` integrands now give an `f32` result; for mixed types, cast in the closure: `|x: f64| g(x as f32)`
+- The Gauss rules no longer require `Sync` integrands, nor `Debug`, `Sync`, `Send`, `AddAssign` or `Sum` on the float type
 - `adaptive_simpson_method` no longer requires the integrand to be `Copy` or `Sync`, so closures can own captured data
 - Gauss-Legendre and Gauss-Chebyshev rules now visit their nodes in ascending order, and the nodes are exactly symmetric about 0; results may differ in the last bits. For odd `n` the middle node is now exactly the midpoint (it was off by ~6e-17), so an integrand undefined there, such as `sin(x)/x` on `[-1, 1]`, returns NaN
 - `f32` Gauss-Laguerre, Gauss-Hermite and Gauss-Chebyshev rules now use `f64` weights (more accurate)
