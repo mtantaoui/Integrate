@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-25
+
 ### Added
 - `rules` module: `GaussLegendre`, `GaussKronrod`, `GaussHermite`, `GaussLaguerre`, `GaussChebyshev1` and `GaussChebyshev2` compute their nodes once and can be reused for many integrals. Invalid limits give NaN instead of a panic, and `integrate_batch` does not allocate once its buffer has grown
 - `GaussHermite::expect_normal` and `expect_normal_batch`: expected value of a function of a normal variable
