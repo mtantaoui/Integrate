@@ -10,7 +10,7 @@
 # Example: cargo release patch --execute
 
 # Commit the version bump with this message template.
-commit-message = "chore: release {{crate_name}} v{{version}}"
+pre-release-commit-message = "chore: release {{crate_name}} v{{version}}"
 
 # Create an annotated tag (e.g. v0.2.0).
 tag = true
