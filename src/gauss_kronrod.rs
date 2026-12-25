@@ -364,7 +364,7 @@ fn kronrod_nodes(n: usize, eps: f64) -> Result<KronrodData, GaussKronrodError> {
 ///
 /// # Panics
 ///
-/// Delegates argument validation to [`check_gauss_rule_with_limits`], which panics if
+/// Delegates argument validation to `check_gauss_rule_with_limits`, which panics if
 /// `n` is zero, either limit is infinite or NaN, or `lower_limit > upper_limit`.
 ///
 /// # Errors

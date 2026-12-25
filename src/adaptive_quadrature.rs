@@ -11,9 +11,10 @@ use std::{
 
 use num::Float;
 
-use crate::utils::adaptive_simpson::{simpson_rule_update, AdaptiveSimpsonError, SubInterval};
-
-type Result<T> = std::result::Result<T, AdaptiveSimpsonError>;
+use crate::{
+    error::IntegrateError,
+    utils::adaptive_simpson::{simpson_rule_update, SubInterval},
+};
 
 /// Numerically integrates $f$ over $[a, b]$ using the adaptive Simpson method.
 ///
@@ -43,8 +44,8 @@ type Result<T> = std::result::Result<T, AdaptiveSimpsonError>;
 ///
 /// # Errors
 ///
-/// Returns `Err(AdaptiveSimpsonError)` if a subinterval of length `min_h` is reached before the
-/// tolerance is satisfied. This typically means the integrand has a singularity or varies too
+/// Returns [`IntegrateError::ToleranceNotReached`] if a subinterval of length `min_h` is reached
+/// before the tolerance is satisfied. This typically means the integrand has a singularity or varies too
 /// rapidly — try increasing `tolerance` or decreasing `min_h`.
 ///
 /// # Examples
@@ -76,9 +77,9 @@ pub fn adaptive_simpson_method<Func, F: Float + MulAssign + AddAssign + fmt::Deb
     upper_limit: F,
     min_h: F,
     tolerance: F,
-) -> Result<F>
+) -> Result<F, IntegrateError>
 where
-    Func: Fn(F) -> F + Sync + Copy,
+    Func: Fn(F) -> F,
 {
     assert!(
         min_h > F::zero() && min_h.is_finite(),
@@ -116,7 +117,7 @@ where
     // and the two subintervals composite Simpson rule.
 
     let mut epsilon = epsilon_density * (upper_limit - lower_limit);
-    let (mut s1, mut s2) = simpson_rule_update(func, &mut pinterval);
+    let (mut s1, mut s2) = simpson_rule_update(&func, &mut pinterval);
 
     let mut qinterval: SubInterval<F>;
 
@@ -170,10 +171,10 @@ where
         }
 
         // Update Simpson's rule for the new interval
-        (s1, s2) = simpson_rule_update(func, &mut pinterval);
+        (s1, s2) = simpson_rule_update(&func, &mut pinterval);
         epsilon = epsilon_density * (pinterval.upper_limit - pinterval.lower_limit);
     }
-    Err(AdaptiveSimpsonError)
+    Err(IntegrateError::ToleranceNotReached)
 }
 
 // tests in tests/test_adaptive_quadrature.rs

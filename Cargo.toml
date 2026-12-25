@@ -14,11 +14,11 @@ keywords = ["math", "integral", "Gauss", "performance",  "Numerical"]
 
 
 [dependencies]
-itertools = "0.13.0"
 num = "0.4.1"
 num-traits = "0.2.18"
 
 [dev-dependencies]
+itertools = "0.13.0"
 codspeed-criterion-compat = { version = "2", features = ["html_reports"] }
 simdly = "0.1"
 
