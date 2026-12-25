@@ -6,6 +6,7 @@ use integrate::gauss_quadrature::{
     gauss_first_kind_chebyshev_rule, gauss_hermite_rule, gauss_laguerre_rule,
     gauss_second_kind_chebyshev_rule, legendre_rule,
 };
+use integrate::rules::{GaussHermite, GaussLegendre};
 
 // Compare Gauss-Legendre and Gauss-Kronrod on a smooth finite-interval integrand.
 fn bench_finite_interval(c: &mut Criterion) {
@@ -50,6 +51,33 @@ fn bench_chebyshev(c: &mut Criterion) {
     group.finish();
 }
 
+// Reusing a rule object against recomputing the nodes on every call.
+fn bench_reuse(c: &mut Criterion) {
+    let f = |x: f64| 1.0 / (1.0 + x * x);
+    let n = 20;
+
+    let mut group = c.benchmark_group("gauss/reuse");
+
+    let hermite = GaussHermite::<f64>::new(n).unwrap();
+    group.bench_function("hermite/function", |bench| {
+        bench.iter(|| gauss_hermite_rule(black_box(f), black_box(n)));
+    });
+    group.bench_function("hermite/rule", |bench| {
+        bench.iter(|| black_box(&hermite).integrate(black_box(f)));
+    });
+
+    let legendre = GaussLegendre::<f64>::new(n).unwrap();
+    let (a, b) = (0.0, 1.0);
+    group.bench_function("legendre/function", |bench| {
+        bench.iter(|| legendre_rule(black_box(f), black_box(a), black_box(b), black_box(n)));
+    });
+    group.bench_function("legendre/rule", |bench| {
+        bench.iter(|| black_box(&legendre).integrate(black_box(f), black_box(a), black_box(b)));
+    });
+
+    group.finish();
+}
+
 // Rules on infinite domains; node/weight computation dominates the cost.
 fn bench_infinite_interval(c: &mut Criterion) {
     let f = |x: f64| x.cos();
@@ -72,6 +100,7 @@ criterion_group!(
     benches,
     bench_finite_interval,
     bench_chebyshev,
-    bench_infinite_interval
+    bench_infinite_interval,
+    bench_reuse
 );
 criterion_main!(benches);

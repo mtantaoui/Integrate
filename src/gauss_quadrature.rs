@@ -16,12 +16,33 @@ use crate::utils::{
     legendre::legendre_node,
 };
 
-/// Shared skeleton for fixed-domain Gauss quadrature rules.
-///
-/// Validates `n`, computes nodes/weights via `roots_fn`, then returns
+/// $\sum_i w_i f(x_i)$, accumulated in `f64`. Shared by the scalar and batch
+/// functions and the rule objects in [`crate::rules`].
+pub(crate) fn weighted_sum<F: Float>(
+    f: &mut impl Integrand<F>,
+    node: impl Fn(usize) -> F,
+    weights: &[f64],
+) -> f64 {
+    let [sum] = f.weighted_sums(weights.len(), node, |i| [weights[i]]);
+    sum
+}
+
+/// Applies a rule given on $[-1, 1]$ to $[a, b]$.
+pub(crate) fn interval_rule<F: Float>(
+    f: &mut impl Integrand<F>,
+    nodes: &[F],
+    weights: &[f64],
+    a: F,
+    b: F,
+) -> F {
+    let two = F::one() + F::one();
+    let c = (b - a) / two;
+    let d = (b + a) / two;
+    to_float(weighted_sum(f, |i| c * nodes[i] + d, weights) * c.to_f64().unwrap())
+}
+
+/// Validates `n`, computes the nodes and weights with `roots_fn`, then returns
 /// $\sum_i w_i f(x_i)$.
-/// Weighted Gauss rule $\sum_i w_i f(x_i)$ over the nodes and weights from
-/// `roots_fn`, accumulated in `f64`. Shared by the scalar and batch rules.
 pub(crate) fn gauss_rule<F: Float>(
     f: &mut impl Integrand<F>,
     n: usize,
@@ -29,12 +50,7 @@ pub(crate) fn gauss_rule<F: Float>(
 ) -> F {
     check_gauss_rule_args(n);
     let (zeros, weights) = roots_fn(n);
-    let [sum] = f.weighted_sums(
-        zeros.len(),
-        |i| F::from(zeros[i]).expect("failed to convert node to float"),
-        |i| [weights[i]],
-    );
-    to_float(sum)
+    to_float(weighted_sum(f, |i| to_float(zeros[i]), &weights))
 }
 
 /// Approximate $\int_a^b f(x)\\,dx$ using $n$-point Gauss-Legendre quadrature.
@@ -98,29 +114,23 @@ where
 
     check_gauss_rule_with_limits(a, b, n);
 
-    let two = F::one() + F::one();
-    let c = (b - a) / two;
-    let d = (b + a) / two;
-
     // Compute each (node, weight) pair once: on the stack for the tabulated
     // rules (n <= 100), on the heap for the asymptotic ones.
     let pair = |k: usize| {
         let (x, weight) = legendre_node(n, k);
-        (c * F::from(x).unwrap() + d, weight)
+        (to_float(x), weight)
     };
-    let [sum] = if n <= TABULATED_MAX {
+    if n <= TABULATED_MAX {
         let mut nodes = [F::zero(); TABULATED_MAX];
         let mut weights = [0.0_f64; TABULATED_MAX];
         for k in 0..n {
             (nodes[k], weights[k]) = pair(k);
         }
-        f.weighted_sums(n, |i| nodes[i], |i| [weights[i]])
+        interval_rule(f, &nodes[..n], &weights[..n], a, b)
     } else {
         let (nodes, weights): (Vec<F>, Vec<f64>) = (0..n).map(pair).unzip();
-        f.weighted_sums(n, |i| nodes[i], |i| [weights[i]])
-    };
-
-    to_float(sum * c.to_f64().unwrap())
+        interval_rule(f, &nodes, &weights, a, b)
+    }
 }
 
 /// Approximate $\int_0^\infty f(x)\\,e^{-x}\\,dx$ using $n$-point Gauss-Laguerre quadrature.

@@ -89,6 +89,21 @@ impl<F, Func> Batch<F, Func> {
     }
 }
 
+/// Runs `rule` on the batch integrand `func`, using `scratch` as its buffer.
+pub fn with_batch<F, Func, R>(
+    func: Func,
+    scratch: &mut Vec<F>,
+    rule: impl FnOnce(&mut Batch<F, Func>) -> R,
+) -> R {
+    let mut batch = Batch {
+        func,
+        buf: std::mem::take(scratch),
+    };
+    let result = rule(&mut batch);
+    *scratch = batch.buf;
+    result
+}
+
 impl<F, Func> Integrand<F> for Batch<F, Func>
 where
     F: Float,
@@ -125,10 +140,10 @@ where
     }
 }
 
-/// Converts a result accumulated in `f64` to the caller's float type.
+/// Converts a node or a result computed in `f64` to the caller's float type.
 #[inline]
 pub fn to_float<F: Float>(value: f64) -> F {
-    F::from(value).expect("failed to convert integral to float")
+    F::from(value).expect("failed to convert f64 to float")
 }
 
 /// `n * per + 1`, panicking with a clear message instead of overflowing.
