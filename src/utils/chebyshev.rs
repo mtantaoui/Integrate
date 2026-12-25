@@ -33,7 +33,6 @@ pub fn roots_first_kind_chebyshev<F: Float + Debug + Sync + Send + AddAssign>(
     let weights = vec![pi / n; t_n.degree];
 
     let warn = zeros
-        .as_slice()
         .iter()
         .zip(weights.as_slice())
         .any(|(zero, weight)| (*zero).is_nan() || (*weight).is_nan());
@@ -78,7 +77,6 @@ pub fn roots_second_kind_chebyshev<F: Float + Debug + Sync + Send + AddAssign>(
         .collect();
 
     let warn = zeros
-        .as_slice()
         .iter()
         .zip(weights.as_slice())
         .any(|(zero, weight)| (*zero).is_nan() || (*weight).is_nan());
