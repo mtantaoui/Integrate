@@ -1,198 +1,51 @@
-use std::{f64::consts::PI, fmt::Debug, marker::PhantomData, ops::AddAssign};
+//! Gauss-Chebyshev nodes and weights.
 
-use num::{one, Float, Zero};
+use std::f64::consts::PI;
 
-use super::orthogonal_polynomials::OrthogonalPolynomial;
-
-#[derive(Clone, Debug)]
-struct ChebyshevFirstKind<F: Float> {
-    degree: usize,
-    _x: PhantomData<F>,
-}
-
-#[derive(Clone, Debug)]
-struct ChebyshevSecondKind<F: Float> {
-    degree: usize,
-    _x: PhantomData<F>,
+/// Returns `(zeros, weights)` for the $n$-point Gauss-Chebyshev quadrature
+/// rule of the **first kind** (weight function $w(x) = 1/\sqrt{1-x^2}$),
+/// zeros in ascending order.
+///
+/// The zeros of $T_n$ are $\cos\frac{(2k-1)\pi}{2n}$, computed here as
+/// $$x_i = \sin\frac{(2i + 1 - n)\pi}{2n}, \quad i = 0, \ldots, n-1,$$
+/// which is exactly symmetric about 0. The weights are all $\pi/n$.
+pub fn roots_first_kind_chebyshev(n: usize) -> (Vec<f64>, Vec<f64>) {
+    let nf = n as f64;
+    let zeros = (0..n).map(|i| (centered(i, n) * PI / (2.0 * nf)).sin());
+    (zeros.collect(), vec![PI / nf; n])
 }
 
 /// Returns `(zeros, weights)` for the $n$-point Gauss-Chebyshev quadrature
-/// rule of the **first kind** (weight function $w(x) = 1/\sqrt{1-x^2}$).
+/// rule of the **second kind** (weight function $w(x) = \sqrt{1-x^2}$),
+/// zeros in ascending order.
 ///
-/// The zeros are the roots of $T_n(x)$ and the weights are all equal:
-/// $$w_k = \frac{\pi}{n}, \quad k = 1, \ldots, n$$
-pub fn roots_first_kind_chebyshev<F: Float + Debug + Sync + Send + AddAssign>(
-    n: usize,
-) -> (Vec<F>, Vec<F>) {
-    let t_n: ChebyshevFirstKind<F> = ChebyshevFirstKind::new(n);
-    let zeros = t_n.zeros();
-
-    let pi = F::from(PI).unwrap();
-    let n = F::from(n).unwrap();
-
-    let weights = vec![pi / n; t_n.degree];
-
-    let warn = zeros
-        .iter()
-        .zip(weights.as_slice())
-        .any(|(zero, weight)| (*zero).is_nan() || (*weight).is_nan());
-
-    if warn {
-        eprintln!(
-        "Warning: `n` chosen is too big, some values of Chebyshev First Kind Polynomials weights or zeros are too small and may underflow!"
-    );
-    }
-
-    (zeros, weights)
+/// The zeros of $U_n$ are $\cos\frac{k\pi}{n+1}$, computed here as
+/// $$x_i = \sin\frac{(2i + 1 - n)\pi}{2(n+1)}, \quad i = 0, \ldots, n-1,$$
+/// which is exactly symmetric about 0. The weights are
+/// $$w_i = \frac{\pi}{n+1} \sin^2\frac{(i+1)\pi}{n+1}.$$
+pub fn roots_second_kind_chebyshev(n: usize) -> (Vec<f64>, Vec<f64>) {
+    let np1 = n as f64 + 1.0;
+    let zeros = (0..n).map(|i| (centered(i, n) * PI / (2.0 * np1)).sin());
+    let weights = (0..n).map(|i| {
+        // Symmetric in i <-> n - 1 - i; the smaller angle is the accurate one.
+        let k = (i + 1).min(n - i) as f64;
+        PI / np1 * (k * PI / np1).sin().powi(2)
+    });
+    (zeros.collect(), weights.collect())
 }
 
-/// Returns `(zeros, weights)` for the $n$-point Gauss-Chebyshev quadrature
-/// rule of the **second kind** (weight function $w(x) = \sqrt{1-x^2}$).
-///
-/// The zeros are the roots of $U_n(x)$ and the weights are
-/// $$w_k = \frac{\pi}{n+1} \sin^2\left(\frac{k\pi}{n+1}\right), \quad k = 1, \ldots, n$$
-pub fn roots_second_kind_chebyshev<F: Float + Debug + Sync + Send + AddAssign>(
-    n: usize,
-) -> (Vec<F>, Vec<F>) {
-    let u_n: ChebyshevSecondKind<F> = ChebyshevSecondKind::new(n);
-    let zeros = u_n.zeros();
-
-    let n = F::from(u_n.degree).unwrap();
-    let pi = F::from(PI).unwrap();
-
-    let weights: Vec<F> = (1..=u_n.degree)
-        .map(|i| {
-            let i = F::from(i).unwrap();
-
-            let numer = i * pi;
-            let denom = n + one();
-
-            let angle = numer / denom;
-
-            let term1 = angle.sin().powi(2);
-            let term2 = pi / (n + one());
-
-            term1 * term2
-        })
-        .collect();
-
-    let warn = zeros
-        .iter()
-        .zip(weights.as_slice())
-        .any(|(zero, weight)| (*zero).is_nan() || (*weight).is_nan());
-
-    if warn {
-        eprintln!(
-            "Warning: `n` chosen is too big, some values of Chebyshev Second Kind Polynomials weights or zeros are too small and may underflow!"
-        );
-    }
-
-    (zeros, weights)
-}
-
-impl<F: Float + Debug + AddAssign + Send + Sync> OrthogonalPolynomial<F> for ChebyshevFirstKind<F> {
-    fn new(degree: usize) -> Self {
-        ChebyshevFirstKind {
-            degree,
-            _x: PhantomData,
-        }
-    }
-
-    fn eval(&self, x: F) -> F {
-        // T_n(x) = cos(n * arccos(x))
-        let theta = x.acos();
-        let n = F::from(self.degree).unwrap();
-
-        (n * theta).cos()
-    }
-
-    fn zeros(&self) -> Vec<F> {
-        if self.degree.is_zero() {
-            return vec![];
-        }
-
-        let n = F::from(self.degree).unwrap();
-        let pi = F::from(PI).unwrap();
-        let two = F::one() + F::one();
-
-        // x_k = cos((2k-1)*pi / (2n)),  k = 1, ..., n
-        let zeros: Vec<F> = (1..=self.degree)
-            .map(|i| {
-                let i = F::from(i).unwrap();
-
-                let numer = (two * i - one()) * pi;
-                let denom = two * n;
-
-                let angle = numer / denom;
-
-                angle.cos()
-            })
-            .collect();
-
-        zeros
-    }
-}
-
-impl<F: Float + Debug + AddAssign + Send + Sync> OrthogonalPolynomial<F>
-    for ChebyshevSecondKind<F>
-{
-    fn new(degree: usize) -> Self {
-        ChebyshevSecondKind {
-            degree,
-            _x: PhantomData,
-        }
-    }
-
-    fn eval(&self, x: F) -> F {
-        // U_n(x) = sin((n+1)*arccos(x)) / sin(arccos(x))
-        let theta = x.acos();
-        let n = F::from(self.degree).unwrap();
-
-        let numer = ((n + one()) * theta).sin();
-        let denom = theta.sin();
-
-        numer / denom
-    }
-
-    fn zeros(&self) -> Vec<F> {
-        if self.degree.is_zero() {
-            return vec![];
-        }
-
-        let n = F::from(self.degree).unwrap();
-        let pi = F::from(PI).unwrap();
-
-        // x_k = cos(k*pi / (n+1)),  k = 1, ..., n
-        let zeros: Vec<F> = (1..=self.degree)
-            .map(|i| {
-                let i = F::from(i).unwrap();
-
-                let numer = i * pi;
-                let denom = n + one();
-
-                let angle = numer / denom;
-
-                angle.cos()
-            })
-            .collect();
-
-        zeros
-    }
+/// $2i + 1 - n$: twice the signed distance of index `i` from the middle.
+fn centered(i: usize, n: usize) -> f64 {
+    (2 * i + 1) as f64 - n as f64
 }
 
 #[cfg(test)]
 mod tests {
     use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, FRAC_PI_8, PI};
 
-    use crate::utils::{
-        chebyshev::{
-            roots_first_kind_chebyshev, roots_second_kind_chebyshev, ChebyshevFirstKind,
-            ChebyshevSecondKind,
-        },
-        orthogonal_polynomials::OrthogonalPolynomial,
-    };
+    use super::*;
 
-    const EPSILON: f64 = 10e-6;
+    const EPSILON: f64 = 1e-15;
 
     const T1_ZEROS: [f64; 1] = [6.123_233_995_736_766E-17];
     const T2_ZEROS: [f64; 2] = [-0.7071067811865475, 0.7071067811865475];
@@ -333,222 +186,43 @@ mod tests {
         6.239_551_412_252_137E-3,
     ];
 
-    const DEGREE: [usize; 13] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-
-    const EVAL1: [f64; 13] = [
-        1.0, 0.8, 0.28, -0.352, -0.8432, -0.99712, -0.752192, -0.206387, 0.421972, 0.881543,
-        0.988497, 0.700051, 0.131586,
-    ];
-    const EVAL2: [f64; 13] = [
-        1.0, 1.6, 1.56, 0.896, -0.1264, -1.09824, -1.63078, -1.51101, -0.786839, 0.252072, 1.19015,
-        1.65217, 1.45333,
-    ];
-
-    #[test]
-    fn test_chebyshev_first_kind_zeros() {
-        let t1: ChebyshevFirstKind<f64> = ChebyshevFirstKind::new(1);
-        let t2: ChebyshevFirstKind<f64> = ChebyshevFirstKind::new(2);
-        let t4: ChebyshevFirstKind<f64> = ChebyshevFirstKind::new(4);
-        let t8: ChebyshevFirstKind<f64> = ChebyshevFirstKind::new(8);
-        let t16: ChebyshevFirstKind<f64> = ChebyshevFirstKind::new(16);
-
-        let mut t1_zeros = t1.zeros();
-        t1_zeros.reverse();
-
-        let mut t2_zeros = t2.zeros();
-        t2_zeros.reverse();
-
-        let mut t4_zeros = t4.zeros();
-        t4_zeros.reverse();
-
-        let mut t8_zeros = t8.zeros();
-        t8_zeros.reverse();
-
-        let mut t16_zeros = t16.zeros();
-        t16_zeros.reverse();
-
-        let t1_test = t1_zeros
-            .iter()
-            .zip(T1_ZEROS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-        assert!(t1_test);
-
-        let t2_test = t2_zeros
-            .iter()
-            .zip(T2_ZEROS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-        assert!(t2_test);
-
-        let t4_test = t4_zeros
-            .iter()
-            .zip(T4_ZEROS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-        assert!(t4_test);
-
-        let t8_test = t8_zeros
-            .iter()
-            .zip(T8_ZEROS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-        assert!(t8_test);
-
-        let t16_test = t16_zeros
-            .iter()
-            .zip(T16_ZEROS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-        assert!(t16_test)
-    }
-
-    #[test]
-    fn test_chebyshev_first_kind_weights() {
-        let (_, t1_weights) = roots_first_kind_chebyshev::<f64>(1);
-        let (_, t2_weights) = roots_first_kind_chebyshev::<f64>(2);
-        let (_, t4_weights) = roots_first_kind_chebyshev::<f64>(4);
-        let (_, t8_weights) = roots_first_kind_chebyshev::<f64>(8);
-        let (_, t16_weights) = roots_first_kind_chebyshev::<f64>(16);
-
-        let t1_test = t1_weights
-            .iter()
-            .zip(T1_WEIGHTS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-        assert!(t1_test);
-
-        let t2_test = t2_weights
-            .iter()
-            .zip(T2_WEIGHTS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-        assert!(t2_test);
-
-        let t4_test = t4_weights
-            .iter()
-            .zip(T4_WEIGHTS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-        assert!(t4_test);
-
-        let t8_test = t8_weights
-            .iter()
-            .zip(T8_WEIGHTS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-        assert!(t8_test);
-
-        let t16_test = t16_weights
-            .iter()
-            .zip(T16_WEIGHTS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-        assert!(t16_test)
-    }
-
-    #[test]
-    fn test_eval_chebyshev_first_kind_zeros() {
-        for (i, test_value) in DEGREE.into_iter().zip(EVAL1) {
-            let t_n: ChebyshevFirstKind<f64> = ChebyshevFirstKind::new(i);
-
-            let computed = t_n.eval(0.8);
-
-            assert!((computed - test_value).abs() < EPSILON)
+    fn check(
+        roots: fn(usize) -> (Vec<f64>, Vec<f64>),
+        expected_zeros: &[f64],
+        expected_weights: &[f64],
+    ) {
+        let n = expected_zeros.len();
+        let (zeros, weights) = roots(n);
+        assert_eq!((zeros.len(), weights.len()), (n, n));
+        for i in 0..n {
+            assert!(
+                (zeros[i] - expected_zeros[i]).abs() < EPSILON,
+                "n={n} x[{i}] = {}",
+                zeros[i]
+            );
+            assert!(
+                (weights[i] - expected_weights[i]).abs() < EPSILON,
+                "n={n} w[{i}] = {}",
+                weights[i]
+            );
         }
     }
 
     #[test]
-    fn test_chebyshev_second_kind_zeros() {
-        let u1: ChebyshevSecondKind<f64> = ChebyshevSecondKind::new(1);
-        let u2: ChebyshevSecondKind<f64> = ChebyshevSecondKind::new(2);
-        let u4: ChebyshevSecondKind<f64> = ChebyshevSecondKind::new(4);
-        let u8: ChebyshevSecondKind<f64> = ChebyshevSecondKind::new(8);
-        let u16: ChebyshevSecondKind<f64> = ChebyshevSecondKind::new(16);
-
-        let mut u1_zeros = u1.zeros();
-        u1_zeros.reverse();
-
-        let mut u2_zeros = u2.zeros();
-        u2_zeros.reverse();
-
-        let mut u4_zeros = u4.zeros();
-        u4_zeros.reverse();
-
-        let mut u8_zeros = u8.zeros();
-        u8_zeros.reverse();
-
-        let mut u16_zeros = u16.zeros();
-        u16_zeros.reverse();
-
-        let u1_test = u1_zeros
-            .iter()
-            .zip(U1_ZEROS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-        assert!(u1_test);
-
-        let u2_test = u2_zeros
-            .iter()
-            .zip(U2_ZEROS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-        assert!(u2_test);
-
-        let u4_test = u4_zeros
-            .iter()
-            .zip(U4_ZEROS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-        assert!(u4_test);
-
-        let u8_test = u8_zeros
-            .iter()
-            .zip(U8_ZEROS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-        assert!(u8_test);
-
-        let u16_test = u16_zeros
-            .iter()
-            .zip(U16_ZEROS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-        assert!(u16_test)
+    fn first_kind_reference_values() {
+        check(roots_first_kind_chebyshev, &T1_ZEROS, &T1_WEIGHTS);
+        check(roots_first_kind_chebyshev, &T2_ZEROS, &T2_WEIGHTS);
+        check(roots_first_kind_chebyshev, &T4_ZEROS, &T4_WEIGHTS);
+        check(roots_first_kind_chebyshev, &T8_ZEROS, &T8_WEIGHTS);
+        check(roots_first_kind_chebyshev, &T16_ZEROS, &T16_WEIGHTS);
     }
 
     #[test]
-    fn test_chebyshev_second_kind_weights() {
-        let (_, u1_weights) = roots_second_kind_chebyshev::<f64>(1);
-        let (_, u2_weights) = roots_second_kind_chebyshev::<f64>(2);
-        let (_, u4_weights) = roots_second_kind_chebyshev::<f64>(4);
-        let (_, u8_weights) = roots_second_kind_chebyshev::<f64>(8);
-        let (_, u16_weights) = roots_second_kind_chebyshev::<f64>(16);
-
-        let u1_test = u1_weights
-            .iter()
-            .zip(U1_WEIGHTS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-        assert!(u1_test);
-
-        let u2_test = u2_weights
-            .iter()
-            .zip(U2_WEIGHTS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-        assert!(u2_test);
-
-        let u4_test = u4_weights
-            .iter()
-            .zip(U4_WEIGHTS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-        assert!(u4_test);
-
-        let u8_test = u8_weights
-            .iter()
-            .zip(U8_WEIGHTS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-        assert!(u8_test);
-
-        let u16_test = u16_weights
-            .iter()
-            .zip(U16_WEIGHTS)
-            .all(|(value, test_value)| (value - test_value).abs() <= EPSILON);
-        assert!(u16_test)
-    }
-
-    #[test]
-    fn test_eval_chebyshev_second_kind_zeros() {
-        for (i, test_value) in DEGREE.into_iter().zip(EVAL2) {
-            let u_n: ChebyshevSecondKind<f64> = ChebyshevSecondKind::new(i);
-
-            let computed = u_n.eval(0.8);
-
-            assert!((computed - test_value).abs() < EPSILON)
-        }
+    fn second_kind_reference_values() {
+        check(roots_second_kind_chebyshev, &U1_ZEROS, &U1_WEIGHTS);
+        check(roots_second_kind_chebyshev, &U2_ZEROS, &U2_WEIGHTS);
+        check(roots_second_kind_chebyshev, &U4_ZEROS, &U4_WEIGHTS);
+        check(roots_second_kind_chebyshev, &U8_ZEROS, &U8_WEIGHTS);
+        check(roots_second_kind_chebyshev, &U16_ZEROS, &U16_WEIGHTS);
     }
 }

@@ -5809,6 +5809,22 @@ const CL: [f64; 101] = [
     7.958_923_738_717_877E-2,
 ];
 
+/// Node and weight number `i` (0-based, ascending) of the `n`-point
+/// Gauss-Legendre rule on $[-1, 1]$, as `(x, weight)`.
+///
+/// Mirrored from the positive half, so the rule is exactly symmetric and the
+/// middle node of an odd rule is exactly 0.
+pub fn legendre_node(n: usize, i: usize) -> (f64, f64) {
+    let mirror = n - 1 - i;
+    let (_, weight, x) = glpair(n, i.min(mirror) + 1);
+    let x = match i.cmp(&mirror) {
+        Ordering::Less => -x,
+        Ordering::Equal => 0.0,
+        Ordering::Greater => x,
+    };
+    (x, weight)
+}
+
 /// Computes the $k^{th}$ pair of an $N$-point Gauss-Legendre rule.
 /// * `l` - number of points in the given rule $l \geq 1$.
 /// * `k` - index of the point to be returned $1 \leq k \leq l$.

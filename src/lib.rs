@@ -48,6 +48,18 @@
 //! |---|---|
 //! | [`romberg::romberg_method`] | Romberg integration |
 //!
+//! ## Nodes and weights ([`nodes`])
+//!
+//! The nodes and weights behind the Gauss rules, for building your own sums:
+//!
+//! | Function | Weight function | Domain |
+//! |---|---|---|
+//! | [`nodes::gauss_legendre`] | $1$ | $[-1, 1]$ |
+//! | [`nodes::gauss_hermite`] | $e^{-x^2}$ | $(-\infty, \infty)$ |
+//! | [`nodes::gauss_laguerre`] | $e^{-x}$ | $[0, \infty)$ |
+//! | [`nodes::gauss_chebyshev1`] | $1/\sqrt{1-x^2}$ | $(-1, 1)$ |
+//! | [`nodes::gauss_chebyshev2`] | $\sqrt{1-x^2}$ | $[-1, 1]$ |
+//!
 //! ## Batch integrands ([`batch`])
 //!
 //! Every fixed-node rule has a `_batch` variant whose integrand evaluates a
@@ -112,6 +124,7 @@ pub mod error;
 pub mod gauss_kronrod;
 pub mod gauss_quadrature;
 pub mod newton_cotes;
+pub mod nodes;
 pub mod prelude;
 pub mod romberg;
 mod utils;

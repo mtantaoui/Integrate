@@ -15,7 +15,7 @@ use crate::utils::{
     hermite::roots_hermite,
     integrand::{Integrand, Scalar},
     laguerre::roots_laguerre,
-    legendre::glpair,
+    legendre::legendre_node,
 };
 
 /// Shared skeleton for fixed-domain Gauss quadrature rules.
@@ -27,18 +27,14 @@ use crate::utils::{
 pub(crate) fn gauss_rule<F: Float>(
     f: &mut impl Integrand<F>,
     n: usize,
-    roots_fn: impl FnOnce(usize) -> (Vec<F>, Vec<F>),
+    roots_fn: impl FnOnce(usize) -> (Vec<f64>, Vec<f64>),
 ) -> F {
     check_gauss_rule_args(n);
     let (zeros, weights) = roots_fn(n);
     let [sum] = f.weighted_sums(
         zeros.len(),
-        |i| zeros[i],
-        |i| {
-            [weights[i]
-                .to_f64()
-                .expect("failed to convert weight to f64")]
-        },
+        |i| F::from(zeros[i]).expect("failed to convert node to float"),
+        |i| [weights[i]],
     );
     F::from(sum).expect("failed to convert integral to float")
 }
@@ -116,7 +112,7 @@ where
     // Compute each (node, weight) pair once: on the stack for the tabulated
     // rules (n <= 100), on the heap for the asymptotic ones.
     let pair = |k: usize| {
-        let (_, weight, x) = glpair(n, k + 1);
+        let (x, weight) = legendre_node(n, k);
         (c * F::from(x).unwrap() + d, weight)
     };
     let [sum] = if n <= TABULATED_MAX {
@@ -175,7 +171,7 @@ pub fn gauss_laguerre_rule<Func, F: Float + Debug + Sync + Send + AddAssign + Su
 where
     Func: Fn(F) -> F + Sync,
 {
-    gauss_rule(&mut Scalar(func), n, roots_laguerre::<F>)
+    gauss_rule(&mut Scalar(func), n, roots_laguerre)
 }
 
 /// Approximate $\int_{-\infty}^{+\infty} f(x)\\,e^{-x^2}\\,dx$ using $n$-point Gauss-Hermite quadrature.
@@ -230,7 +226,7 @@ pub fn gauss_hermite_rule<Func, F: Float + Debug + Sync + Send + AddAssign + Sum
 where
     Func: Fn(F) -> F + Sync,
 {
-    gauss_rule(&mut Scalar(func), n, roots_hermite::<F>)
+    gauss_rule(&mut Scalar(func), n, roots_hermite)
 }
 
 /// Approximate $\int_{-1}^{1} \frac{f(x)}{\sqrt{1-x^2}}\\,dx$ using $n$-point
@@ -274,7 +270,7 @@ pub fn gauss_first_kind_chebyshev_rule<Func, F: Float + Debug + Sync + Send + Ad
 where
     Func: Fn(F) -> F + Sync,
 {
-    gauss_rule(&mut Scalar(func), n, roots_first_kind_chebyshev::<F>)
+    gauss_rule(&mut Scalar(func), n, roots_first_kind_chebyshev)
 }
 
 /// Approximate $\int_{-1}^{1} f(x)\sqrt{1-x^2}\\,dx$ using $n$-point
@@ -318,7 +314,7 @@ pub fn gauss_second_kind_chebyshev_rule<Func, F: Float + Debug + Sync + Send + A
 where
     Func: Fn(F) -> F + Sync,
 {
-    gauss_rule(&mut Scalar(f), n, roots_second_kind_chebyshev::<F>)
+    gauss_rule(&mut Scalar(f), n, roots_second_kind_chebyshev)
 }
 
 #[cfg(test)]

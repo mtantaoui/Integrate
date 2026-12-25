@@ -279,7 +279,7 @@ where
     Func: FnMut(&mut [F]),
     F: Float + Debug + Sync + Send + AddAssign,
 {
-    gauss_rule(&mut Batch::new(func), n, roots_laguerre::<F>)
+    gauss_rule(&mut Batch::new(func), n, roots_laguerre)
 }
 
 /// Batch-integrand version of
@@ -305,7 +305,7 @@ where
     Func: FnMut(&mut [F]),
     F: Float + Debug + Sync + Send + AddAssign,
 {
-    gauss_rule(&mut Batch::new(func), n, roots_hermite::<F>)
+    gauss_rule(&mut Batch::new(func), n, roots_hermite)
 }
 
 /// Batch-integrand version of
@@ -331,7 +331,7 @@ where
     Func: FnMut(&mut [F]),
     F: Float + Debug + Sync + Send + AddAssign,
 {
-    gauss_rule(&mut Batch::new(func), n, roots_first_kind_chebyshev::<F>)
+    gauss_rule(&mut Batch::new(func), n, roots_first_kind_chebyshev)
 }
 
 /// Batch-integrand version of
@@ -357,7 +357,7 @@ where
     Func: FnMut(&mut [F]),
     F: Float + Debug + Sync + Send + AddAssign,
 {
-    gauss_rule(&mut Batch::new(func), n, roots_second_kind_chebyshev::<F>)
+    gauss_rule(&mut Batch::new(func), n, roots_second_kind_chebyshev)
 }
 
 // ---------------------------------------------------------------------------
