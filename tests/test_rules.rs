@@ -238,3 +238,152 @@ fn kronrod_limits() {
     let (value, error) = rule.integrate(f64::exp, -1.0, 2.0);
     assert_eq!(rule.integrate(f64::exp, 2.0, -1.0), (-value, error));
 }
+
+/// Raw moments $E[X^k]$ of $N(\mu, \sigma^2)$.
+fn normal_moment(k: usize, mu: f64, sigma: f64) -> f64 {
+    let (mut previous, mut current) = (0.0, 1.0);
+    for j in 0..k {
+        let next = mu * current + j as f64 * sigma * sigma * previous;
+        (previous, current) = (current, next);
+    }
+    current
+}
+
+#[test]
+fn expect_normal_moments_are_exact() {
+    for n in 1..=20 {
+        let rule = GaussHermite::<f64>::new(n).unwrap();
+        for (mu, sigma) in [(0.0, 1.0), (1.5, 0.3), (-2.0, 4.0)] {
+            for k in 0..2 * n {
+                let moment = |f: &dyn Fn(f64) -> f64| rule.expect_normal(f, mu, sigma);
+                let value = moment(&|x| x.powi(k as i32));
+                let scale = moment(&|x| x.powi(k as i32).abs());
+                let exact = normal_moment(k, mu, sigma);
+                assert!(
+                    (value - exact).abs() <= 1e-13 * scale,
+                    "n={n} k={k} mu={mu} sigma={sigma}: {value} vs {exact}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn expect_normal_edge_cases() {
+    let rule = GaussHermite::<f64>::new(5).unwrap();
+    let mut scratch = Vec::new();
+    let exp = |xs: &mut [f64]| xs.iter_mut().for_each(|x| *x = x.exp());
+    assert_eq!(rule.expect_normal(f64::exp, 0.7, 0.0), 0.7_f64.exp());
+    assert_eq!(
+        rule.expect_normal_batch(exp, 0.7, 0.0, &mut scratch),
+        0.7_f64.exp()
+    );
+    let (inf, nan) = (f64::INFINITY, f64::NAN);
+    for (mu, sigma) in [
+        (0.0, -1.0),
+        (0.0, nan),
+        (0.0, inf),
+        (nan, 1.0),
+        (inf, 1.0),
+        (nan, 0.0),
+    ] {
+        assert!(rule.expect_normal(|_| 1.0, mu, sigma).is_nan());
+        let batch = rule.expect_normal_batch(|xs| xs.fill(1.0), mu, sigma, &mut scratch);
+        assert!(batch.is_nan(), "mu={mu} sigma={sigma}");
+    }
+}
+
+#[test]
+fn expect_normal_batch_matches_scalar_exactly() {
+    let cos = |xs: &mut [f64]| xs.iter_mut().for_each(|x| *x = x.cos());
+    let rule = GaussHermite::<f64>::new(20).unwrap();
+    assert_eq!(
+        rule.expect_normal_batch(cos, 0.4, 1.3, &mut Vec::new()),
+        rule.expect_normal(f64::cos, 0.4, 1.3)
+    );
+}
+
+const COLUMNS: [fn(f64) -> f64; 3] = [f64::cos, f64::tanh, f64::sin];
+
+fn fill_columns(xs: &[f64], values: &mut [f64]) {
+    assert_eq!(values.len(), COLUMNS.len() * xs.len());
+    assert!(values.iter().all(|v| *v == 0.0));
+    for (x, row) in xs.iter().zip(values.as_chunks_mut().0) {
+        *row = COLUMNS.map(|f| f(*x));
+    }
+}
+
+#[test]
+fn vec_matches_separate_integrals_exactly() {
+    // One dirty buffer for every rule and size.
+    let mut scratch = vec![f64::NAN; 10];
+    for n in [1, 20, 500, 3] {
+        let mut out = [f64::NAN; 3];
+        let rule = GaussLegendre::<f64>::new(n).unwrap();
+        for (a, b) in [(-0.3, 1.7), (1.7, -0.3)] {
+            rule.integrate_vec(fill_columns, a, b, &mut scratch, &mut out);
+            assert_eq!(out, COLUMNS.map(|f| rule.integrate(f, a, b)), "n={n}");
+        }
+        macro_rules! check {
+            ($rule:ident, $function:ident) => {
+                let rule = $rule::<f64>::new(n).unwrap();
+                rule.integrate_vec(fill_columns, &mut scratch, &mut out);
+                assert_eq!(out, COLUMNS.map(|f| rule.integrate(f)), "n={n}");
+            };
+        }
+        for_each_weighted!(check);
+    }
+}
+
+#[test]
+fn vec_edge_cases() {
+    let rule = GaussLegendre::<f64>::new(5).unwrap();
+    let hermite = GaussHermite::<f64>::new(5).unwrap();
+    let mut scratch = Vec::new();
+    let unreachable = |_: &[f64], _: &mut [f64]| panic!("must not be called");
+
+    let mut out = [1.0; 2];
+    rule.integrate_vec(unreachable, 0.0, f64::INFINITY, &mut scratch, &mut out);
+    assert!(out.iter().all(|v| v.is_nan()));
+    rule.integrate_vec(unreachable, 0.5, 0.5, &mut scratch, &mut out);
+    assert_eq!(out, [0.0; 2]);
+    rule.integrate_vec(unreachable, 0.0, 1.0, &mut scratch, &mut []);
+    hermite.integrate_vec(unreachable, &mut scratch, &mut []);
+}
+
+#[test]
+fn vec_reuses_the_buffer() {
+    let rule = GaussLegendre::<f64>::new(20).unwrap();
+    let mut scratch = Vec::with_capacity(20 * 4);
+    let buffer = scratch.as_ptr();
+    let mut out = [0.0; 3];
+    for _ in 0..3 {
+        rule.integrate_vec(fill_columns, 0.0, 1.0, &mut scratch, &mut out);
+        assert_eq!(scratch.as_ptr(), buffer);
+    }
+}
+
+#[test]
+fn vec_gives_the_gradient_of_an_integral() {
+    // I(θ) = ∫₀² θ₀ e^(-θ₁t) dt = θ₀ (1 - e^(-2θ₁)) / θ₁
+    let rule = GaussLegendre::<f64>::new(20).unwrap();
+    let [p, q] = [3.0, 0.7_f64];
+    let mut gradient = [0.0; 2];
+    rule.integrate_vec(
+        |ts, values| {
+            for (t, row) in ts.iter().zip(values.as_chunks_mut().0) {
+                let e = (-q * t).exp();
+                *row = [e, -p * t * e];
+            }
+        },
+        0.0,
+        2.0,
+        &mut Vec::new(),
+        &mut gradient,
+    );
+    let e = (-2.0 * q).exp();
+    let exact = [(1.0 - e) / q, p * (2.0 * q * e - (1.0 - e)) / (q * q)];
+    for (value, exact) in gradient.iter().zip(exact) {
+        assert!((value - exact).abs() < 1e-13, "{value} vs {exact}");
+    }
+}

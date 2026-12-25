@@ -83,6 +83,48 @@ fn bench_reuse(c: &mut Criterion) {
     group.finish();
 }
 
+// Four tracking-error costs (IAE, ISE, ITAE, ITSE) of the same signal: one
+// `integrate_vec` call against four separate integrals.
+fn bench_vec(c: &mut Criterion) {
+    let error = |t: f64| (-0.8 * t).exp() * (3.0 * t).cos();
+    let rule = GaussLegendre::<f64>::new(50).unwrap();
+    let (a, b) = (0.0, 5.0);
+
+    let mut group = c.benchmark_group("gauss/four_costs");
+
+    group.bench_function("separate", |bench| {
+        bench.iter(|| {
+            let (a, b) = (black_box(a), black_box(b));
+            [
+                rule.integrate(|t| error(t).abs(), a, b),
+                rule.integrate(|t| error(t).powi(2), a, b),
+                rule.integrate(|t| t * error(t).abs(), a, b),
+                rule.integrate(|t| t * error(t).powi(2), a, b),
+            ]
+        });
+    });
+    let (mut scratch, mut out) = (Vec::new(), [0.0; 4]);
+    group.bench_function("integrate_vec", |bench| {
+        bench.iter(|| {
+            rule.integrate_vec(
+                |ts, values| {
+                    for (t, row) in ts.iter().zip(values.as_chunks_mut().0) {
+                        let e = error(*t);
+                        *row = [e.abs(), e * e, t * e.abs(), t * e * e];
+                    }
+                },
+                black_box(a),
+                black_box(b),
+                &mut scratch,
+                &mut out,
+            );
+            out
+        });
+    });
+
+    group.finish();
+}
+
 // Rules on infinite domains; node/weight computation dominates the cost.
 fn bench_infinite_interval(c: &mut Criterion) {
     let f = |x: f64| x.cos();
@@ -106,6 +148,7 @@ criterion_group!(
     bench_finite_interval,
     bench_chebyshev,
     bench_infinite_interval,
-    bench_reuse
+    bench_reuse,
+    bench_vec
 );
 criterion_main!(benches);
