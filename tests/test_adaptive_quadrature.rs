@@ -212,3 +212,70 @@ fn test_tolerance_not_reached() {
     let result = adaptive_simpson_method(f, 0.0, 1.0, 1e-3, 1e-9);
     assert_eq!(result, Err(IntegrateError::ToleranceNotReached));
 }
+
+/// Runs the method on `f`, and panics instead of running forever.
+fn bounded(
+    f: impl Fn(f64) -> f64,
+    a: f64,
+    b: f64,
+    min_h: f64,
+    tolerance: f64,
+) -> Result<f64, IntegrateError> {
+    let calls = std::cell::Cell::new(0_usize);
+    let counted = |x| {
+        calls.set(calls.get() + 1);
+        assert!(calls.get() < 20_000, "does not terminate");
+        f(x)
+    };
+    adaptive_simpson_method(counted, a, b, min_h, tolerance)
+}
+
+#[test]
+fn test_terminates_at_the_resolution_of_floats() {
+    let not_reached = Err(IntegrateError::ToleranceNotReached);
+    // NaN at 0.5 only. The last subinterval ends there, and its midpoint rounds
+    // to its upper limit.
+    let sinc = |x: f64| (x - 0.5).sin() / (x - 0.5);
+    assert_eq!(bounded(sinc, 0.0, 1.0, 1e-300, 1e-6), not_reached);
+    // The midpoint rounds to the lower limit.
+    assert_eq!(bounded(|x| 1.0 / x, 0.0, 1.0, 1e-300, 1e-6), not_reached);
+    assert_eq!(bounded(|_| f64::NAN, 0.0, 1.0, 1e-300, 1e-6), not_reached);
+    // The midpoint overflows.
+    assert_eq!(
+        bounded(|x| 1.0 / x, 1e308, 1.5e308, 1e-3, 1e-6),
+        not_reached
+    );
+}
+
+#[test]
+fn test_non_finite_limits() {
+    let (inf, nan) = (f64::INFINITY, f64::NAN);
+    for (a, b) in [
+        (0.0, inf),
+        (-inf, 0.0),
+        (-inf, inf),
+        (inf, 0.0),
+        (inf, inf),
+        (nan, 1.0),
+        (0.0, nan),
+    ] {
+        let result = bounded(|_| panic!("must not be called"), a, b, 1e-3, 1e-6);
+        assert_eq!(result, Err(IntegrateError::InvalidLimits), "[{a}, {b}]");
+    }
+}
+
+#[test]
+fn test_equal_and_reversed_limits() {
+    let unreachable = |_| panic!("must not be called");
+    assert_eq!(bounded(unreachable, 1.0, 1.0, 1e-3, 1e-6), Ok(0.0));
+
+    let forward = bounded(f64::exp, 0.0, 1.0, 1e-3, 1e-6).unwrap();
+    assert!((forward - (1.0_f64.exp() - 1.0)).abs() < 1e-6);
+    assert_eq!(bounded(f64::exp, 1.0, 0.0, 1e-3, 1e-6), Ok(-forward));
+
+    // Errors are passed on.
+    assert_eq!(
+        bounded(|x| 1.0 / x, 1.0, 0.0, 1e-3, 1e-6),
+        Err(IntegrateError::ToleranceNotReached)
+    );
+}

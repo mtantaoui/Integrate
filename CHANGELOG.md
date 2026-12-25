@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `IntegrateError::InvalidLimits`
+
+### Fixed
+- `adaptive_simpson_method` could run forever, using more and more memory, with an infinite upper limit, with limits near the largest float, or with a tiny `min_h` and an integrand that is undefined at a point, such as `sin(t)/t` with `t = x - 0.5` on `[0, 1]`. It now returns `ToleranceNotReached` when a subinterval cannot be halved any further, and `InvalidLimits` for infinite or NaN limits
+- `adaptive_simpson_method` returned `ToleranceNotReached` for `a == b` and `a > b`. It now returns 0 and the negated integral
+
 ## [0.5.0] - 2026-12-25
 
 ### Added

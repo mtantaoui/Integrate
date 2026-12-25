@@ -126,10 +126,13 @@ discontinuities inside the interval. The error indicator \\(|S\_1 - S\_2|\\) is 
 reliable when the integrand is smooth on the current subinterval; it can be fooled by
 integrand features that happen to cancel at the five sample points.
 
-If a subinterval is bisected until its length reaches `min_h` without the tolerance
-being satisfied, the method returns an error. This typically signals a singularity or
+If a subinterval is bisected until its length reaches `min_h`, or until floating-point numbers
+cannot split it further, without the tolerance being satisfied, the method returns an error. This typically signals a singularity or
 extremely rapid variation; try splitting the interval manually at the problem point,
 reducing `min_h`, or increasing `tolerance`.
+
+The limits must be finite; otherwise the method returns an error. Reversed limits give the negated
+integral.
 
 The points depend on the integrand, so the result is not a smooth function of the integrand's
 parameters. Inside a gradient-based optimizer, use a fixed rule instead; see
