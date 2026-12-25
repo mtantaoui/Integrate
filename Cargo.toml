@@ -19,7 +19,7 @@ num-traits = "0.2.18"
 
 [dev-dependencies]
 itertools = "0.13.0"
-codspeed-criterion-compat = { version = "2", features = ["html_reports"] }
+codspeed-criterion-compat = { version = "6", features = ["html_reports"] }
 simdly = "0.1"
 
 [[bench]]
