@@ -1,0 +1,51 @@
+//! The error type shared by the fallible parts of this crate.
+
+use std::fmt;
+
+/// Error returned by the fallible functions and constructors of this crate.
+///
+/// New variants may be added in minor releases, so a `match` on this type
+/// needs a wildcard arm.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum IntegrateError {
+    /// The requested number of quadrature nodes is not valid, e.g. zero.
+    InvalidOrder,
+    /// An adaptive method reached its minimum step size before meeting the
+    /// requested tolerance.
+    ToleranceNotReached,
+}
+
+impl fmt::Display for IntegrateError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            IntegrateError::InvalidOrder => "invalid number of quadrature nodes",
+            IntegrateError::ToleranceNotReached => {
+                "minimum step size reached before the requested tolerance was met"
+            }
+        })
+    }
+}
+
+impl std::error::Error for IntegrateError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn converts_to_a_boxed_error() {
+        fn fails(e: IntegrateError) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+            Err(e)?
+        }
+
+        for e in [
+            IntegrateError::InvalidOrder,
+            IntegrateError::ToleranceNotReached,
+        ] {
+            let boxed = fails(e.clone()).unwrap_err();
+            assert_eq!(boxed.to_string(), e.to_string());
+            assert_eq!(boxed.downcast_ref::<IntegrateError>(), Some(&e));
+        }
+    }
+}

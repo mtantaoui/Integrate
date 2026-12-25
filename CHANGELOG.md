@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `IntegrateError`, a public `#[non_exhaustive]` error type implementing `std::error::Error`
+
+### Changed
+- **Breaking:** `adaptive_simpson_method` returns `IntegrateError::ToleranceNotReached` instead of `AdaptiveSimpsonError`, which could not be named outside the crate
+- `adaptive_simpson_method` no longer requires the integrand to be `Copy` or `Sync`, so closures can own captured data
+- `itertools` is now a dev-dependency only
+
 ## [0.4.1] - 2026-11-02
 
 ### Changed

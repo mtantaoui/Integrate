@@ -18,28 +18,16 @@ pub struct SubInterval<F: Float> {
     pub interval: Option<Box<SubInterval<F>>>,
 }
 
-/// Error returned when adaptive Simpson fails to meet tolerance before the minimum step size
-/// `min_h` is reached.
-#[derive(Debug, Clone)]
-pub struct AdaptiveSimpsonError;
-
-impl fmt::Display for AdaptiveSimpsonError {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        let msg = "No subinterval of length > min_h was found for which the estimated error was less that the pro-rated tolerance";
-        write!(f, "{}", msg)
-    }
-}
-
 /// Given a subinterval, evaluates the two missing function points and returns `(s1, s2)`
 /// where `s1` is the single-interval Simpson estimate and `s2` is the composite
 /// (two sub-subintervals) Simpson estimate.  The ratio $|s_1 - s_2|$ is used as a
 /// local error indicator.
 pub fn simpson_rule_update<Func, F: Float + MulAssign + fmt::Debug>(
-    func: Func,
+    func: &Func,
     pinterval: &mut SubInterval<F>,
 ) -> (F, F)
 where
-    Func: Fn(F) -> F + Sync,
+    Func: Fn(F) -> F,
 {
     let two = F::one() + F::one();
     let four = two + two;

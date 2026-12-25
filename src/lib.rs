@@ -108,9 +108,12 @@
 
 pub mod adaptive_quadrature;
 pub mod batch;
+pub mod error;
 pub mod gauss_kronrod;
 pub mod gauss_quadrature;
 pub mod newton_cotes;
 pub mod prelude;
 pub mod romberg;
 mod utils;
+
+pub use error::IntegrateError;
