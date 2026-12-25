@@ -33,6 +33,15 @@ fn cos_simd(xs: &mut [f64]) {
 
 type Batch = fn(&mut [f64]);
 
+/// Size of the Kronrod rule with an embedded `n`-point Gauss rule.
+fn kronrod_points(n: usize) -> KronrodPoints {
+    match n {
+        7 => KronrodPoints::G7K15,
+        30 => KronrodPoints::G30K61,
+        _ => unreachable!(),
+    }
+}
+
 /// Benchmarks the scalar rule against the batch rule with a plain loop and with simdly.
 fn compare<R1, R2>(
     c: &mut Criterion,
@@ -132,8 +141,8 @@ fn bench_gauss(c: &mut Criterion) {
         c,
         "batch/kronrod/exp",
         &[7, 30],
-        |n| gauss_kronrod_rule(exp_scalar, a, b, n),
-        |f, n| gauss_kronrod_rule_batch(f, a, b, n),
+        |n| gauss_kronrod_rule(exp_scalar, a, b, kronrod_points(n)),
+        |f, n| gauss_kronrod_rule_batch(f, a, b, kronrod_points(n)),
         EXP,
     );
     compare(

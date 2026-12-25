@@ -8,11 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- `rules` module: `GaussLegendre`, `GaussHermite`, `GaussLaguerre`, `GaussChebyshev1` and `GaussChebyshev2` compute their nodes once and can be reused for many integrals. Invalid limits give NaN instead of a panic, and `integrate_batch` does not allocate once its buffer has grown
+- `rules` module: `GaussLegendre`, `GaussKronrod`, `GaussHermite`, `GaussLaguerre`, `GaussChebyshev1` and `GaussChebyshev2` compute their nodes once and can be reused for many integrals. Invalid limits give NaN instead of a panic, and `integrate_batch` does not allocate once its buffer has grown
 - `nodes` module: public generators for the nodes and weights of the Gauss-Legendre, Gauss-Hermite, Gauss-Laguerre and Gauss-Chebyshev rules, in ascending order
 - `IntegrateError`, a public `#[non_exhaustive]` error type implementing `std::error::Error`
 
 ### Changed
+- **Breaking:** `gauss_kronrod_rule` and `gauss_kronrod_rule_batch` take a `KronrodPoints` size instead of `n`, and return `(integral, error)` directly instead of a `Result`: replace `gauss_kronrod_rule(f, a, b, 7).unwrap()` with `gauss_kronrod_rule(f, a, b, KronrodPoints::G7K15)`. The nodes come from the QUADPACK tables, for 15, 21, 31, 41, 51 and 61 points; other sizes are no longer available
 - **Breaking:** `adaptive_simpson_method` returns `IntegrateError::ToleranceNotReached` instead of `AdaptiveSimpsonError`, which could not be named outside the crate
 - **Breaking:** every rule now takes an `F -> F` integrand and returns `F`. The Newton-Cotes, Romberg, Gauss-Legendre and Gauss-Kronrod rules and their `_batch` forms used to return `f64`, and the scalar forms accepted `F1 -> F2`. `f64` code is unaffected unless it names the generic parameters; `f32` integrands now give an `f32` result; for mixed types, cast in the closure: `|x: f64| g(x as f32)`
 - The Gauss rules no longer require `Sync` integrands, nor `Debug`, `Sync`, `Send`, `AddAssign` or `Sum` on the float type
@@ -20,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Gauss-Legendre and Gauss-Chebyshev rules now visit their nodes in ascending order, and the nodes are exactly symmetric about 0; results may differ in the last bits. For odd `n` the middle node is now exactly the midpoint (it was off by ~6e-17), so an integrand undefined there, such as `sin(x)/x` on `[-1, 1]`, returns NaN
 - `f32` Gauss-Laguerre, Gauss-Hermite and Gauss-Chebyshev rules now use `f64` weights (more accurate)
 - `itertools` is now a dev-dependency only
+
+### Removed
+- **Breaking:** `GaussKronrodError`, since the Gauss-Kronrod rules can no longer fail
 
 ## [0.4.1] - 2026-11-02
 
