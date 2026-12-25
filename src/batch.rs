@@ -36,7 +36,7 @@
 use num::{Float, ToPrimitive, Unsigned};
 
 use crate::{
-    gauss_kronrod::{gauss_kronrod, GaussKronrodError},
+    gauss_kronrod::{gauss_kronrod, KronrodPoints},
     gauss_quadrature::{gauss_rule, legendre},
     newton_cotes::{newton, rectangle, simpson, trapezoidal},
     romberg::romberg,
@@ -365,25 +365,21 @@ where
 /// Batch-integrand version of
 /// [`gauss_kronrod_rule`](crate::gauss_kronrod::gauss_kronrod_rule).
 ///
-/// Evaluates the integrand on all $2n+1$ Kronrod nodes and returns
+/// Evaluates the integrand on all the nodes and returns
 /// `(integral, error_estimate)`, where the error estimate is the difference
 /// between the Kronrod and embedded Gauss results.
 ///
 /// See the [module docs](self) for the integrand contract.
 ///
-/// # Errors
-/// Returns [`GaussKronrodError`] if the abscissa computation does not converge.
-///
 /// # Panics
-/// Panics if `n` is zero, either limit is infinite or NaN, or
-/// `lower_limit > upper_limit`.
+/// Panics if either limit is infinite or NaN, or `lower_limit > upper_limit`.
 ///
 /// # Examples
 /// ```
-/// use integrate::batch::gauss_kronrod_rule_batch;
+/// use integrate::{batch::gauss_kronrod_rule_batch, gauss_kronrod::KronrodPoints};
 ///
 /// let exp = |xs: &mut [f64]| xs.iter_mut().for_each(|x| *x = x.exp());
-/// let (integral, error) = gauss_kronrod_rule_batch(exp, 0.0, 1.0, 7).unwrap();
+/// let (integral, error) = gauss_kronrod_rule_batch(exp, 0.0, 1.0, KronrodPoints::G7K15);
 /// assert!((integral - (std::f64::consts::E - 1.0)).abs() < 1e-12);
 /// assert!(error < 1e-12);
 /// ```
@@ -391,11 +387,11 @@ pub fn gauss_kronrod_rule_batch<Func, F>(
     func: Func,
     lower_limit: F,
     upper_limit: F,
-    n: usize,
-) -> Result<(F, F), GaussKronrodError>
+    points: KronrodPoints,
+) -> (F, F)
 where
     Func: FnMut(&mut [F]),
     F: Float,
 {
-    gauss_kronrod(&mut Batch::new(func), lower_limit, upper_limit, n)
+    gauss_kronrod(&mut Batch::new(func), lower_limit, upper_limit, points)
 }

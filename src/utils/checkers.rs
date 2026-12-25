@@ -57,7 +57,17 @@ pub fn check_gauss_rule_args(n: usize) {
 /// - Panics if `a > b` (lower limit must not exceed upper limit).
 pub fn check_gauss_rule_with_limits<F: Float>(a: F, b: F, n: usize) {
     check_gauss_rule_args(n);
+    check_limits(a, b);
+}
 
+/// Validates the limits of a finite integration interval $[a, b]$.
+///
+/// # Panics
+///
+/// - Panics if `a` or `b` is infinite.
+/// - Panics if `a` or `b` is NaN.
+/// - Panics if `a > b` (lower limit must not exceed upper limit).
+pub fn check_limits<F: Float>(a: F, b: F) {
     if a.is_infinite() || b.is_infinite() {
         panic!("integration limits a and b can't be infinite");
     }

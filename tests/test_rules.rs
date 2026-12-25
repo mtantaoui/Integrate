@@ -2,11 +2,15 @@ use std::f64::consts::PI;
 
 use integrate::{
     batch::CHUNK_SIZE,
+    gauss_kronrod::gauss_kronrod_rule,
     gauss_quadrature::{
         gauss_first_kind_chebyshev_rule, gauss_hermite_rule, gauss_laguerre_rule,
         gauss_second_kind_chebyshev_rule, legendre_rule,
     },
-    rules::{GaussChebyshev1, GaussChebyshev2, GaussHermite, GaussLaguerre, GaussLegendre},
+    rules::{
+        GaussChebyshev1, GaussChebyshev2, GaussHermite, GaussKronrod, GaussLaguerre, GaussLegendre,
+        KronrodPoints,
+    },
     IntegrateError,
 };
 
@@ -151,4 +155,86 @@ fn known_integrals() {
         GaussChebyshev2::new(10).unwrap().integrate(square),
         PI / 8.0,
     );
+}
+
+/// Every size, with the number of points of its embedded Gauss rule.
+const KRONROD: [(KronrodPoints, usize); 6] = [
+    (KronrodPoints::G7K15, 7),
+    (KronrodPoints::G10K21, 10),
+    (KronrodPoints::G15K31, 15),
+    (KronrodPoints::G20K41, 20),
+    (KronrodPoints::G25K51, 25),
+    (KronrodPoints::G30K61, 30),
+];
+
+#[test]
+fn kronrod_degree_of_exactness() {
+    for (points, n) in KRONROD {
+        let rule = GaussKronrod::<f64>::new(points);
+        assert_eq!(rule.nodes().len(), 2 * n + 1);
+        assert!(rule.nodes().windows(2).all(|p| p[0] < p[1]), "{points:?}");
+        assert_eq!(rule.nodes()[n].to_bits(), 0.0_f64.to_bits(), "{points:?}");
+        // 3n + 1, plus one for odd n by symmetry.
+        for k in 0..=(3 * n + 1 + n % 2) {
+            let sum: f64 = rule
+                .nodes()
+                .iter()
+                .zip(rule.weights())
+                .map(|(x, w)| w * x.powi(k as i32))
+                .sum();
+            let exact = if k % 2 == 1 {
+                0.0
+            } else {
+                2.0 / (k + 1) as f64
+            };
+            assert!((sum - exact).abs() < 4e-15, "{points:?} k={k}: {sum}");
+        }
+    }
+}
+
+#[test]
+fn kronrod_error_is_the_distance_to_the_gauss_rule() {
+    // A kink keeps the two rules apart.
+    let f = |x: f64| (x - 0.3).abs().sqrt();
+    for (points, n) in KRONROD {
+        let (value, error) = GaussKronrod::new(points).integrate(f, 0.0, 2.0);
+        let gauss = GaussLegendre::new(n).unwrap().integrate(f, 0.0, 2.0);
+        assert!(error > 1e-6, "{points:?}: {error}");
+        assert!(
+            ((value - gauss).abs() - error).abs() < 1e-14,
+            "{points:?}: {value} vs {gauss}, error {error}"
+        );
+    }
+}
+
+#[test]
+fn kronrod_rule_matches_function_and_batch_exactly() {
+    let cos = |xs: &mut [f64]| xs.iter_mut().for_each(|x| *x = x.cos());
+    let mut scratch = Vec::new();
+    for (points, _) in KRONROD {
+        let rule = GaussKronrod::<f64>::new(points);
+        let expected = gauss_kronrod_rule(f64::cos, -0.3, 1.7, points);
+        assert_eq!(rule.integrate(f64::cos, -0.3, 1.7), expected);
+        assert_eq!(rule.integrate_batch(cos, -0.3, 1.7, &mut scratch), expected);
+        assert_eq!(
+            GaussKronrod::<f32>::new(points).integrate(f32::cos, -0.3, 1.7),
+            gauss_kronrod_rule(f32::cos, -0.3, 1.7, points)
+        );
+    }
+}
+
+#[test]
+fn kronrod_limits() {
+    let rule = GaussKronrod::<f64>::new(KronrodPoints::G7K15);
+    for (a, b) in [
+        (f64::NAN, 1.0),
+        (0.0, f64::INFINITY),
+        (f64::INFINITY, f64::INFINITY),
+    ] {
+        let (value, error) = rule.integrate(|_| 1.0, a, b);
+        assert!(value.is_nan() && error.is_nan(), "[{a}, {b}]");
+    }
+    assert_eq!(rule.integrate(|_| f64::NAN, 0.5, 0.5), (0.0, 0.0));
+    let (value, error) = rule.integrate(f64::exp, -1.0, 2.0);
+    assert_eq!(rule.integrate(f64::exp, 2.0, -1.0), (-value, error));
 }

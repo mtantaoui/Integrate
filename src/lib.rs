@@ -34,7 +34,7 @@
 //!
 //! | Function | Description |
 //! |---|---|
-//! | [`gauss_kronrod::gauss_kronrod_rule`] | Gauss-Kronrod rule (2N+1 points, returns integral + error estimate) |
+//! | [`gauss_kronrod::gauss_kronrod_rule`] | Gauss-Kronrod rule (15 to 61 points, returns integral + error estimate) |
 //!
 //! ## Adaptive Quadrature ([`adaptive_quadrature`])
 //!
@@ -56,6 +56,7 @@
 //! | Type | Same rule as |
 //! |---|---|
 //! | [`rules::GaussLegendre`] | [`gauss_quadrature::legendre_rule`] |
+//! | [`rules::GaussKronrod`] | [`gauss_kronrod::gauss_kronrod_rule`] |
 //! | [`rules::GaussHermite`] | [`gauss_quadrature::gauss_hermite_rule`] |
 //! | [`rules::GaussLaguerre`] | [`gauss_quadrature::gauss_laguerre_rule`] |
 //! | [`rules::GaussChebyshev1`] | [`gauss_quadrature::gauss_first_kind_chebyshev_rule`] |

@@ -13,21 +13,16 @@ It is the engine behind [QUADPACK](https://en.wikipedia.org/wiki/QUADPACK) and S
 ## Example
 
 ```rust,editable
-use integrate::gauss_kronrod::gauss_kronrod_rule;
+use integrate::gauss_kronrod::{gauss_kronrod_rule, KronrodPoints};
 
 let f = |x: f64| x.exp();
 
 let a = 0.0_f64;
 let b = 1.0_f64;
-let n = 7_usize; // 15-point Gauss-Kronrod rule
 
-match gauss_kronrod_rule(f, a, b, n) {
-    Ok((integral, error)) => {
-        println!("Integral:       {:.10}", integral);
-        println!("Error estimate: {:.2e}", error);
-    }
-    Err(e) => println!("Error: {}", e),
-}
+let (integral, error) = gauss_kronrod_rule(f, a, b, KronrodPoints::G7K15);
+println!("Integral:       {:.10}", integral);
+println!("Error estimate: {:.2e}", error);
 ```
 
 ## Understanding Gauss-Kronrod rule
@@ -63,7 +58,7 @@ formula
 GK\_{2N+1}(f) = \sum\_{i=1}^{N} w\_i^{GK} f(x\_i) + \sum\_{j=1}^{N+1} v\_j^{GK} f(t\_j)
 \\]
 
-is exact for all polynomials of degree at most \\(3N + 1\\) (when \\(N\\) is odd). Since the
+is exact for all polynomials of degree at most \\(3N + 1\\), or \\(3N + 2\\) when \\(N\\) is odd. Since the
 Gauss nodes are reused, the total cost is \\(2N+1\\) function evaluations.
 
 ### Change of variables to \\([a, b]\\)
@@ -92,16 +87,21 @@ The error is the absolute difference between the \\((2N+1)\\)-point Kronrod esti
 \\(N\\)-point Gauss-Legendre estimate computed on the same set of function values. For smooth
 integrands this quantity is a reliable indicator of the absolute integration error.
 
-### Choosing \\(N\\)
+### Choosing the size
 
-| \\(N\\) | Total points | Degree of exactness (\\(N\\) odd: \\(3N+1\\)) |
-|---------|-------------|-----------------------------------------------|
-| 7       | 15          | 22                                            |
-| 10      | 21          | 31                                            |
-| 15      | 31          | 46                                            |
+Six sizes are available:
 
-The default \\(N = 7\\) (15-point rule) matches the default used by QUADPACK and SciPy on each
-subinterval and gives double-precision accuracy for most smooth integrands.
+| `KronrodPoints` | \\(N\\) | Total points | Degree of exactness |
+|---|---|---|---|
+| `G7K15` | 7 | 15 | 23 |
+| `G10K21` | 10 | 21 | 31 |
+| `G15K31` | 15 | 31 | 47 |
+| `G20K41` | 20 | 41 | 61 |
+| `G25K51` | 25 | 51 | 77 |
+| `G30K61` | 30 | 61 | 91 |
+
+`G7K15` gives close to double precision for most smooth integrands on short intervals. Larger
+sizes help when the integrand oscillates or the interval is long.
 
 ## Limitations
 
@@ -115,11 +115,10 @@ domains use the Gauss-Laguerre or Gauss-Hermite rules instead.
 
 ## References
 
-Node and weight computation ported from the original Fortran 77 by **Robert Piessens** and
-**Maria Branders** (C translation by **John Burkardt**, GNU LGPL):
+The nodes and weights are the tables of [QUADPACK](https://www.netlib.org/quadpack/) (public domain):
 
 \\[
-[1]: \text{Piessens R., Branders M., }
-\textit{A Note on the Optimal Addition of Abscissas to Quadrature Formulas of Gauss and Lobatto,} \\\\
-\text{Mathematics of Computation, Vol. 28, No. 125, 1974, pp. 135\text{–}139.}
+[1]: \text{Piessens R., de Doncker-Kapenga E., Überhuber C. W., Kahaner D. K., }
+\textit{QUADPACK: A Subroutine Package for Automatic Integration,}
+\text{ Springer, 1983.}
 \\]

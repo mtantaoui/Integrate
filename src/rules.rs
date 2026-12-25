@@ -20,6 +20,7 @@
 //! | Rule | Integral |
 //! |---|---|
 //! | [`GaussLegendre`] | $\int_a^b f(x)\\,dx$ |
+//! | [`GaussKronrod`] | $\int_a^b f(x)\\,dx$, with an error estimate |
 //! | [`GaussHermite`] | $\int_{-\infty}^{\infty} f(x)\\,e^{-x^2}\\,dx$ |
 //! | [`GaussLaguerre`] | $\int_0^{\infty} f(x)\\,e^{-x}\\,dx$ |
 //! | [`GaussChebyshev1`] | $\int_{-1}^{1} f(x) / \sqrt{1-x^2}\\,dx$ |
@@ -27,7 +28,7 @@
 //!
 //! # Errors and invalid limits
 //!
-//! The number of points is validated once, by `new`. Integrating never fails
+//! The number of points is checked once, by `new`. Integrating never fails
 //! and never panics (unless the integrand does): invalid limits give NaN.
 //!
 //! # Batch integrands
@@ -55,10 +56,13 @@ use num::Float;
 
 use crate::{
     error::IntegrateError,
+    gauss_kronrod::kronrod_interval,
     gauss_quadrature::{interval_rule, weighted_sum},
     nodes,
     utils::integrand::{to_float, with_batch, Integrand, Scalar},
 };
+
+pub use crate::gauss_kronrod::KronrodPoints;
 
 /// Computes the nodes (as `F`) and weights of an `n`-point rule.
 fn build<F: Float>(
@@ -125,6 +129,92 @@ impl<F: Float> GaussLegendre<F> {
         } else {
             -interval_rule(f, &self.nodes, &self.weights, b, a)
         }
+    }
+}
+
+/// Gauss-Kronrod rule for $\int_a^b f(x)\\,dx$ with an error estimate.
+///
+/// ```
+/// use integrate::rules::{GaussKronrod, KronrodPoints};
+///
+/// let rule = GaussKronrod::<f64>::new(KronrodPoints::G7K15);
+/// let (integral, error) = rule.integrate(f64::exp, 0.0, 1.0);
+/// assert!((integral - (std::f64::consts::E - 1.0)).abs() < 1e-14);
+/// assert!(error < 1e-12);
+/// ```
+#[derive(Debug, Clone)]
+pub struct GaussKronrod<F> {
+    nodes: Vec<F>,
+    weights: Vec<f64>,
+    /// Weights of the embedded Gauss rule, 0 for the Kronrod-only nodes.
+    gauss_weights: Vec<f64>,
+}
+
+impl<F: Float> GaussKronrod<F> {
+    /// Creates the rule of the given size.
+    pub fn new(points: KronrodPoints) -> Self {
+        let table = points.table();
+        let (weights, gauss_weights) = (0..table.len())
+            .map(|j| table.weights(j))
+            .map(|[kronrod, gauss]| (kronrod, gauss))
+            .unzip();
+        Self {
+            nodes: (0..table.len()).map(|j| to_float(table.node(j))).collect(),
+            weights,
+            gauss_weights,
+        }
+    }
+
+    /// The nodes on $[-1, 1]$, in ascending order.
+    pub fn nodes(&self) -> &[F] {
+        &self.nodes
+    }
+
+    /// The Kronrod weights on $[-1, 1]$, in the order of
+    /// [`nodes`](Self::nodes).
+    pub fn weights(&self) -> &[f64] {
+        &self.weights
+    }
+
+    /// Approximates $\int_a^b f(x)\\,dx$. Returns `(integral, error)`, where
+    /// `error` is the difference between the Kronrod rule and its embedded
+    /// Gauss rule.
+    ///
+    /// Returns `(NaN, NaN)` if a limit is NaN or infinite, `(0, 0)` if
+    /// `a == b` (without evaluating `f`), and the integral
+    /// $-\int_b^a f(x)\\,dx$ if `a > b`.
+    pub fn integrate(&self, f: impl Fn(F) -> F, a: F, b: F) -> (F, F) {
+        self.apply(&mut Scalar(f), a, b)
+    }
+
+    /// Same as [`integrate`](Self::integrate) for an integrand that overwrites
+    /// a slice of nodes with its values. See the [module docs](self).
+    pub fn integrate_batch(
+        &self,
+        f: impl FnMut(&mut [F]),
+        a: F,
+        b: F,
+        scratch: &mut Vec<F>,
+    ) -> (F, F) {
+        with_batch(f, scratch, |f| self.apply(f, a, b))
+    }
+
+    fn apply(&self, f: &mut impl Integrand<F>, a: F, b: F) -> (F, F) {
+        if !(a.is_finite() && b.is_finite()) {
+            return (F::nan(), F::nan());
+        }
+        if a == b {
+            return (F::zero(), F::zero());
+        }
+        let (integral, error) = kronrod_interval(
+            f,
+            self.nodes.len(),
+            |j| self.nodes[j],
+            |j| [self.weights[j], self.gauss_weights[j]],
+            a.min(b),
+            a.max(b),
+        );
+        (if a < b { integral } else { -integral }, error)
     }
 }
 

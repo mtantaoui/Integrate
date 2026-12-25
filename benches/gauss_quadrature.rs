@@ -1,7 +1,7 @@
 use codspeed_criterion_compat::{
     black_box, criterion_group, criterion_main, BenchmarkId, Criterion,
 };
-use integrate::gauss_kronrod::gauss_kronrod_rule;
+use integrate::gauss_kronrod::{gauss_kronrod_rule, KronrodPoints};
 use integrate::gauss_quadrature::{
     gauss_first_kind_chebyshev_rule, gauss_hermite_rule, gauss_laguerre_rule,
     gauss_second_kind_chebyshev_rule, legendre_rule,
@@ -22,10 +22,15 @@ fn bench_finite_interval(c: &mut Criterion) {
         });
     }
 
-    // Gauss-Kronrod: n is the GL base-rule order; 2n+1 total points.
-    for n in [7_usize, 10, 15, 20] {
-        group.bench_with_input(BenchmarkId::new("kronrod", n), &n, |bench, &n| {
-            bench.iter(|| gauss_kronrod_rule(black_box(f), black_box(a), black_box(b), n).unwrap());
+    // Named after the size of the embedded Gauss rule.
+    for (n, points) in [
+        (7, KronrodPoints::G7K15),
+        (10, KronrodPoints::G10K21),
+        (15, KronrodPoints::G15K31),
+        (20, KronrodPoints::G20K41),
+    ] {
+        group.bench_with_input(BenchmarkId::new("kronrod", n), &points, |bench, &points| {
+            bench.iter(|| gauss_kronrod_rule(black_box(f), black_box(a), black_box(b), points));
         });
     }
 

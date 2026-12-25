@@ -1,13 +1,10 @@
 mod problems;
 
-use integrate::gauss_kronrod::gauss_kronrod_rule;
+use integrate::gauss_kronrod::{gauss_kronrod_rule, KronrodPoints};
 use problems::{
     problem01, problem04, problem05, problem08, problem10, problem11, problem18, problem20,
     problem22, problem26, Problem,
 };
-
-// Order-7 Kronrod rule: 15-point evaluation on the whole interval.
-const N: usize = 7;
 
 /// Smooth, finite-limit problems suitable for a single-interval 15-point GK rule.
 pub fn kronrod_problems_f64() -> Vec<Problem<f64>> {
@@ -29,7 +26,7 @@ fn test_problem_f64(problem: Problem<f64>) {
     let f = problem.function;
     let (a, b) = problem.limits;
 
-    let (integral, _error) = gauss_kronrod_rule(f, a, b, N).unwrap();
+    let (integral, _error) = gauss_kronrod_rule(f, a, b, KronrodPoints::G7K15);
 
     let test_passed = problem.check_result(integral);
     let test_result = if test_passed { "passed" } else { "failed" };

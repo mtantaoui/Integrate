@@ -9,6 +9,7 @@ pub mod chebyshev;
 pub mod checkers;
 pub mod hermite;
 pub mod integrand;
+pub mod kronrod;
 pub mod laguerre;
 pub mod legendre;
 pub mod polynomial_roots;

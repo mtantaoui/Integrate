@@ -1,5 +1,5 @@
 use integrate::batch::*;
-use integrate::gauss_kronrod::gauss_kronrod_rule;
+use integrate::gauss_kronrod::{gauss_kronrod_rule, KronrodPoints};
 use integrate::gauss_quadrature::{
     gauss_first_kind_chebyshev_rule, gauss_hermite_rule, gauss_laguerre_rule,
     gauss_second_kind_chebyshev_rule, legendre_rule,
@@ -126,12 +126,18 @@ fn weighted_gauss_batch_match_scalar() {
 
 #[test]
 fn kronrod_batch_matches_scalar() {
-    // The scalar Kronrod node computation does not converge for n >= 39.
-    for n in [1_usize, 2, 7, 15, 30, 38] {
-        let (bi, be) = gauss_kronrod_rule_batch(exp_batch, -1.0, 2.0, n).unwrap();
-        let (si, se) = gauss_kronrod_rule(|x: f64| x.exp(), -1.0, 2.0, n).unwrap();
-        assert_close(bi, si, &format!("kronrod integral n={n}"));
-        assert!((be - se).abs() < 1e-12, "kronrod error n={n}: {be} vs {se}");
+    for points in [
+        KronrodPoints::G7K15,
+        KronrodPoints::G10K21,
+        KronrodPoints::G15K31,
+        KronrodPoints::G20K41,
+        KronrodPoints::G25K51,
+        KronrodPoints::G30K61,
+    ] {
+        let (bi, be) = gauss_kronrod_rule_batch(exp_batch, -1.0, 2.0, points);
+        let (si, se) = gauss_kronrod_rule(|x: f64| x.exp(), -1.0, 2.0, points);
+        assert_close(bi, si, &format!("kronrod integral {points:?}"));
+        assert_close(be, se, &format!("kronrod error {points:?}"));
     }
 }
 
@@ -159,7 +165,7 @@ fn batch_calls_respect_chunk_size_and_cover_all_nodes() {
     assert_eq!(std::mem::take(&mut seen), n);
     gauss_first_kind_chebyshev_rule_batch(counter(&mut seen), n);
     assert_eq!(std::mem::take(&mut seen), n);
-    gauss_kronrod_rule_batch(counter(&mut seen), 0.0, 1.0, 30).unwrap();
+    gauss_kronrod_rule_batch(counter(&mut seen), 0.0, 1.0, KronrodPoints::G30K61);
     assert_eq!(std::mem::take(&mut seen), 61);
     // Romberg: 2 endpoints + 1 + 2 + ... + 2^(n-2) midpoints = 2^(n-1) + 1.
     romberg_method_batch(counter(&mut seen), 0.0, 1.0, 14_usize);
@@ -183,7 +189,7 @@ fn simdly_integrands_are_accurate() {
     let romb = romberg_method_batch(simd_exp, 0.0, 1.0, 10_usize);
     assert!((romb - exact).abs() < 1e-13, "romberg: {romb}");
 
-    let (kr, err) = gauss_kronrod_rule_batch(simd_exp, 0.0, 1.0, 7).unwrap();
+    let (kr, err) = gauss_kronrod_rule_batch(simd_exp, 0.0, 1.0, KronrodPoints::G7K15);
     assert!(
         (kr - exact).abs() < 1e-13 && err < 1e-12,
         "kronrod: {kr} ± {err}"
