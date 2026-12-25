@@ -33,7 +33,8 @@ use crate::{
 ///
 ///  * `func` — Integrand $f$; a single-variable function.
 ///  * `lower_limit` — Lower limit of integration $a$.
-///  * `upper_limit` — Upper limit of integration $b$; must satisfy `upper_limit > lower_limit`.
+///  * `upper_limit` — Upper limit of integration $b$. If $a > b$, the result is
+///    $-\int_b^a f(x)\\,dx$; if $a = b$, it is 0 and `func` is not evaluated.
 ///  * `min_h` — Minimum allowed subinterval length; must be a positive finite float.
 ///  * `tolerance` — Desired absolute error bound; must be a positive finite float.
 ///
@@ -50,9 +51,11 @@ use crate::{
 ///
 /// # Errors
 ///
-/// Returns [`IntegrateError::ToleranceNotReached`] if a subinterval of length `min_h` is reached
-/// before the tolerance is satisfied. This typically means the integrand has a singularity or varies too
-/// rapidly — try increasing `tolerance` or decreasing `min_h`.
+/// - Returns [`IntegrateError::InvalidLimits`] if a limit is infinite or NaN.
+/// - Returns [`IntegrateError::ToleranceNotReached`] if a subinterval of length `min_h` is reached
+///   before the tolerance is satisfied, or if a subinterval cannot be halved any further in the
+///   floating-point type. This typically means the integrand has a singularity or varies too
+///   rapidly — try increasing `tolerance` or decreasing `min_h`.
 ///
 /// # Examples
 /// ```
@@ -95,6 +98,30 @@ where
         tolerance > F::zero() && tolerance.is_finite(),
         "tolerance must be positive and finite"
     );
+    if !(lower_limit.is_finite() && upper_limit.is_finite()) {
+        return Err(IntegrateError::InvalidLimits);
+    }
+
+    if lower_limit == upper_limit {
+        Ok(F::zero())
+    } else if lower_limit < upper_limit {
+        integrate_ascending(func, lower_limit, upper_limit, min_h, tolerance)
+    } else {
+        integrate_ascending(func, upper_limit, lower_limit, min_h, tolerance).map(|value| -value)
+    }
+}
+
+/// [`adaptive_simpson_method`] for valid arguments and `lower_limit < upper_limit`.
+fn integrate_ascending<Func, F: Float + MulAssign + AddAssign + fmt::Debug>(
+    func: Func,
+    lower_limit: F,
+    upper_limit: F,
+    min_h: F,
+    tolerance: F,
+) -> Result<F, IntegrateError>
+where
+    Func: Fn(F) -> F,
+{
     let two = F::one() + F::one();
 
     let mut integral: F = F::zero();
@@ -154,15 +181,19 @@ where
             // interval with same left end point and right end point
             // at the midpoint of the current interval.
 
-            let limit1 = pinterval.lower_limit;
-            let limit2 = (pinterval.upper_limit + pinterval.lower_limit) / two;
+            let lower_limit = pinterval.lower_limit;
+            let midpoint = (pinterval.upper_limit + lower_limit) / two;
 
-            let upper_limit = if limit1 > limit2 { limit1 } else { limit2 };
-            let lower_limit = if limit1 > limit2 { limit2 } else { limit1 };
+            // Between two neighboring floats the midpoint rounds to one of
+            // them, and for huge limits it can overflow. Halving would then
+            // never end.
+            if !(lower_limit < midpoint && midpoint < pinterval.upper_limit) {
+                return Err(IntegrateError::ToleranceNotReached);
+            }
 
             qinterval = SubInterval {
                 lower_limit,
-                upper_limit,
+                upper_limit: midpoint,
                 function: [F::nan(); 5],
                 interval: None,
             };

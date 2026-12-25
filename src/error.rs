@@ -4,15 +4,17 @@ use std::fmt;
 
 /// Error returned by the fallible functions and constructors of this crate.
 ///
-/// New variants may be added in minor releases, so a `match` on this type
+/// New variants may be added in any release, so a `match` on this type
 /// needs a wildcard arm.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum IntegrateError {
     /// The requested number of quadrature nodes is not valid, e.g. zero.
     InvalidOrder,
-    /// An adaptive method reached its minimum step size before meeting the
-    /// requested tolerance.
+    /// A limit of integration is infinite or NaN.
+    InvalidLimits,
+    /// An adaptive method reached its minimum step size, or the resolution of
+    /// the floating-point type, before meeting the requested tolerance.
     ToleranceNotReached,
 }
 
@@ -20,6 +22,7 @@ impl fmt::Display for IntegrateError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             IntegrateError::InvalidOrder => "invalid number of quadrature nodes",
+            IntegrateError::InvalidLimits => "integration limits must be finite",
             IntegrateError::ToleranceNotReached => {
                 "minimum step size reached before the requested tolerance was met"
             }
@@ -41,6 +44,7 @@ mod tests {
 
         for e in [
             IntegrateError::InvalidOrder,
+            IntegrateError::InvalidLimits,
             IntegrateError::ToleranceNotReached,
         ] {
             let boxed = fails(e.clone()).unwrap_err();
