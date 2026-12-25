@@ -5,15 +5,13 @@
 //! The nodes are zeros of the corresponding orthogonal polynomial; the weights are derived
 //! from the Golub-Welsch algorithm (eigenvalues of the Jacobi tridiagonal matrix).
 
-use std::{fmt::Debug, iter::Sum, ops::AddAssign};
-
 use num::{Float, ToPrimitive, Unsigned};
 
 use crate::utils::{
     chebyshev::{roots_first_kind_chebyshev, roots_second_kind_chebyshev},
     checkers::{check_gauss_rule_args, check_gauss_rule_with_limits},
     hermite::roots_hermite,
-    integrand::{Integrand, Scalar},
+    integrand::{to_float, Integrand, Scalar},
     laguerre::roots_laguerre,
     legendre::legendre_node,
 };
@@ -36,7 +34,7 @@ pub(crate) fn gauss_rule<F: Float>(
         |i| F::from(zeros[i]).expect("failed to convert node to float"),
         |i| [weights[i]],
     );
-    F::from(sum).expect("failed to convert integral to float")
+    to_float(sum)
 }
 
 /// Approximate $\int_a^b f(x)\\,dx$ using $n$-point Gauss-Legendre quadrature.
@@ -74,19 +72,14 @@ pub(crate) fn gauss_rule<F: Float>(
 ///
 /// - Davis, P. J. & Rabinowitz, P., *Methods of Numerical Integration*, 2nd ed., Academic Press (1984).
 /// - Press et al., *Numerical Recipes in C*, Chapter 4.
-pub fn legendre_rule<
-    Func,
-    F1: Float + Sync,
-    F2: Float,
-    U: Unsigned + ToPrimitive + Copy + PartialOrd + Sync,
->(
+pub fn legendre_rule<Func, F: Float, U: Unsigned + ToPrimitive + Copy>(
     func: Func,
-    lower_limit: F1,
-    upper_limit: F1,
+    lower_limit: F,
+    upper_limit: F,
     n: U,
-) -> f64
+) -> F
 where
-    Func: Fn(F1) -> F2 + Sync,
+    Func: Fn(F) -> F,
 {
     legendre(&mut Scalar(func), lower_limit, upper_limit, n)
 }
@@ -96,7 +89,7 @@ const TABULATED_MAX: usize = 100;
 
 /// $n$-point Gauss-Legendre rule on $[a, b]$, shared by [`legendre_rule`] and
 /// its batch variant.
-pub(crate) fn legendre<F, U>(f: &mut impl Integrand<F>, a: F, b: F, n: U) -> f64
+pub(crate) fn legendre<F, U>(f: &mut impl Integrand<F>, a: F, b: F, n: U) -> F
 where
     F: Float,
     U: Unsigned + ToPrimitive + Copy,
@@ -127,7 +120,7 @@ where
         f.weighted_sums(n, |i| nodes[i], |i| [weights[i]])
     };
 
-    sum * c.to_f64().unwrap()
+    to_float(sum * c.to_f64().unwrap())
 }
 
 /// Approximate $\int_0^\infty f(x)\\,e^{-x}\\,dx$ using $n$-point Gauss-Laguerre quadrature.
@@ -164,12 +157,9 @@ where
 /// # Resources
 ///
 /// - [Wikipedia: Gauss-Laguerre quadrature](https://en.wikipedia.org/wiki/Gauss%E2%80%93Laguerre_quadrature)
-pub fn gauss_laguerre_rule<Func, F: Float + Debug + Sync + Send + AddAssign + Sum>(
-    func: Func,
-    n: usize,
-) -> F
+pub fn gauss_laguerre_rule<Func, F: Float>(func: Func, n: usize) -> F
 where
-    Func: Fn(F) -> F + Sync,
+    Func: Fn(F) -> F,
 {
     gauss_rule(&mut Scalar(func), n, roots_laguerre)
 }
@@ -219,12 +209,9 @@ where
 /// # Resources
 ///
 /// - [Wikipedia: Gauss-Hermite quadrature](https://en.wikipedia.org/wiki/Gauss%E2%80%93Hermite_quadrature)
-pub fn gauss_hermite_rule<Func, F: Float + Debug + Sync + Send + AddAssign + Sum>(
-    func: Func,
-    n: usize,
-) -> F
+pub fn gauss_hermite_rule<Func, F: Float>(func: Func, n: usize) -> F
 where
-    Func: Fn(F) -> F + Sync,
+    Func: Fn(F) -> F,
 {
     gauss_rule(&mut Scalar(func), n, roots_hermite)
 }
@@ -263,12 +250,9 @@ where
 ///
 /// let integral = gauss_first_kind_chebyshev_rule(f, n);
 /// ```
-pub fn gauss_first_kind_chebyshev_rule<Func, F: Float + Debug + Sync + Send + AddAssign + Sum>(
-    func: Func,
-    n: usize,
-) -> F
+pub fn gauss_first_kind_chebyshev_rule<Func, F: Float>(func: Func, n: usize) -> F
 where
-    Func: Fn(F) -> F + Sync,
+    Func: Fn(F) -> F,
 {
     gauss_rule(&mut Scalar(func), n, roots_first_kind_chebyshev)
 }
@@ -307,12 +291,9 @@ where
 ///
 /// let integral = gauss_second_kind_chebyshev_rule(f, n);
 /// ```
-pub fn gauss_second_kind_chebyshev_rule<Func, F: Float + Debug + Sync + Send + AddAssign + Sum>(
-    f: Func,
-    n: usize,
-) -> F
+pub fn gauss_second_kind_chebyshev_rule<Func, F: Float>(f: Func, n: usize) -> F
 where
-    Func: Fn(F) -> F + Sync,
+    Func: Fn(F) -> F,
 {
     gauss_rule(&mut Scalar(f), n, roots_second_kind_chebyshev)
 }

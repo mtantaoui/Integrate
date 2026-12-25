@@ -32,7 +32,7 @@ fn bench_smooth(c: &mut Criterion) {
     for n_cols in [4_usize, 6, 8, 10, 12] {
         group.bench_with_input(BenchmarkId::new("romberg", n_cols), &n_cols, |bench, &n| {
             bench.iter(|| {
-                romberg_method::<_, f64, f64, usize>(black_box(f), black_box(a), black_box(b), n)
+                romberg_method::<_, f64, usize>(black_box(f), black_box(a), black_box(b), n)
             });
         });
     }
@@ -67,7 +67,7 @@ fn bench_oscillatory(c: &mut Criterion) {
     for n_cols in [4_usize, 6, 8, 10, 12] {
         group.bench_with_input(BenchmarkId::new("romberg", n_cols), &n_cols, |bench, &n| {
             bench.iter(|| {
-                romberg_method::<_, f64, f64, usize>(black_box(f), black_box(a), black_box(b), n)
+                romberg_method::<_, f64, usize>(black_box(f), black_box(a), black_box(b), n)
             });
         });
     }

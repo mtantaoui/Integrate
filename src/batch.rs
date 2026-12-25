@@ -33,8 +33,6 @@
 //! in chunks of at most [`CHUNK_SIZE`] so that memory use stays bounded and
 //! each chunk stays in cache.
 
-use std::{fmt::Debug, ops::AddAssign};
-
 use num::{Float, ToPrimitive, Unsigned};
 
 use crate::{
@@ -78,7 +76,7 @@ pub fn rectangle_rule_batch<Func, F, U>(
     lower_limit: F,
     upper_limit: F,
     n_intervals: U,
-) -> f64
+) -> F
 where
     Func: FnMut(&mut [F]),
     F: Float,
@@ -113,7 +111,7 @@ pub fn trapezoidal_rule_batch<Func, F, U>(
     lower_limit: F,
     upper_limit: F,
     n_intervals: U,
-) -> f64
+) -> F
 where
     Func: FnMut(&mut [F]),
     F: Float,
@@ -141,7 +139,7 @@ where
 /// let integral = simpson_rule_batch(cube, 0.0, 1.0, 10_usize);
 /// assert!((integral - 0.25).abs() < 1e-12);
 /// ```
-pub fn simpson_rule_batch<Func, F, U>(func: Func, a: F, b: F, n: U) -> f64
+pub fn simpson_rule_batch<Func, F, U>(func: Func, a: F, b: F, n: U) -> F
 where
     Func: FnMut(&mut [F]),
     F: Float,
@@ -175,7 +173,7 @@ pub fn newton_rule_batch<Func, F, U>(
     lower_limit: F,
     upper_limit: F,
     n_intervals: U,
-) -> f64
+) -> F
 where
     Func: FnMut(&mut [F]),
     F: Float,
@@ -213,7 +211,7 @@ pub fn romberg_method_batch<Func, F, U>(
     lower_limit: F,
     upper_limit: F,
     n_columns: U,
-) -> f64
+) -> F
 where
     Func: FnMut(&mut [F]),
     F: Float,
@@ -247,7 +245,7 @@ where
 /// let integral = legendre_rule_batch(square, 0.0, 1.0, 10_usize);
 /// assert!((integral - 1.0 / 3.0).abs() < 1e-12);
 /// ```
-pub fn legendre_rule_batch<Func, F, U>(func: Func, lower_limit: F, upper_limit: F, n: U) -> f64
+pub fn legendre_rule_batch<Func, F, U>(func: Func, lower_limit: F, upper_limit: F, n: U) -> F
 where
     Func: FnMut(&mut [F]),
     F: Float,
@@ -277,7 +275,7 @@ where
 pub fn gauss_laguerre_rule_batch<Func, F>(func: Func, n: usize) -> F
 where
     Func: FnMut(&mut [F]),
-    F: Float + Debug + Sync + Send + AddAssign,
+    F: Float,
 {
     gauss_rule(&mut Batch::new(func), n, roots_laguerre)
 }
@@ -303,7 +301,7 @@ where
 pub fn gauss_hermite_rule_batch<Func, F>(func: Func, n: usize) -> F
 where
     Func: FnMut(&mut [F]),
-    F: Float + Debug + Sync + Send + AddAssign,
+    F: Float,
 {
     gauss_rule(&mut Batch::new(func), n, roots_hermite)
 }
@@ -329,7 +327,7 @@ where
 pub fn gauss_first_kind_chebyshev_rule_batch<Func, F>(func: Func, n: usize) -> F
 where
     Func: FnMut(&mut [F]),
-    F: Float + Debug + Sync + Send + AddAssign,
+    F: Float,
 {
     gauss_rule(&mut Batch::new(func), n, roots_first_kind_chebyshev)
 }
@@ -355,7 +353,7 @@ where
 pub fn gauss_second_kind_chebyshev_rule_batch<Func, F>(func: Func, n: usize) -> F
 where
     Func: FnMut(&mut [F]),
-    F: Float + Debug + Sync + Send + AddAssign,
+    F: Float,
 {
     gauss_rule(&mut Batch::new(func), n, roots_second_kind_chebyshev)
 }
@@ -394,7 +392,7 @@ pub fn gauss_kronrod_rule_batch<Func, F>(
     lower_limit: F,
     upper_limit: F,
     n: usize,
-) -> Result<(f64, f64), GaussKronrodError>
+) -> Result<(F, F), GaussKronrodError>
 where
     Func: FnMut(&mut [F]),
     F: Float,

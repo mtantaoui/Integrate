@@ -45,11 +45,25 @@ This exposes all 11 integration functions directly.
 
 ## Generics: f32 and f64
 
-All Newton-Cotes and Romberg methods are generic over float types. You can pass `f32` functions:
+Every rule is generic over the float type: an `F -> F` integrand gives a result in `F`.
+Sums are accumulated in `f64` either way.
 
 ```rust,editable
 use integrate::newton_cotes::simpson_rule;
 
-let result = simpson_rule(|x: f32| x * x, 0.0_f32, 1.0_f32, 1_000_usize);
+let result: f32 = simpson_rule(|x: f32| x * x, 0.0, 1.0, 1_000_usize);
+println!("{:.6}", result); // ≈ 0.333333
+```
+
+If your function mixes the two types, integrate in `f64` and cast in the closure:
+
+```rust,editable
+use integrate::newton_cotes::simpson_rule;
+
+fn g(x: f32) -> f64 {
+    (x * x) as f64
+}
+
+let result: f64 = simpson_rule(|x: f64| g(x as f32), 0.0, 1.0, 1_000_usize);
 println!("{:.6}", result); // ≈ 0.333333
 ```

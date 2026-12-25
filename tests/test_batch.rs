@@ -217,11 +217,11 @@ fn f32_batch_integrands() {
     let exact = std::f64::consts::E - 1.0;
     let simd_exp = |xs: &mut [f32]| xs.exp_in_place();
 
-    let gl = legendre_rule_batch(simd_exp, 0.0_f32, 1.0, 10_usize);
-    assert!((gl - exact).abs() < 1e-6, "legendre: {gl}");
+    let gl: f32 = legendre_rule_batch(simd_exp, 0.0_f32, 1.0, 10_usize);
+    assert!((gl as f64 - exact).abs() < 1e-6, "legendre: {gl}");
 
-    let simp = simpson_rule_batch(simd_exp, 0.0_f32, 1.0, 100_usize);
-    assert!((simp - exact).abs() < 1e-5, "simpson: {simp}");
+    let simp: f32 = simpson_rule_batch(simd_exp, 0.0_f32, 1.0, 100_usize);
+    assert!((simp as f64 - exact).abs() < 1e-5, "simpson: {simp}");
 
     let cheb: f32 = gauss_first_kind_chebyshev_rule_batch(|xs: &mut [f32]| xs.cos_in_place(), 20);
     // ∫ cos x / √(1-x²) dx = π J₀(1)

@@ -102,7 +102,7 @@ fn test_problem_f32(problem: Problem<f32>, method: Methods) {
     let (a, b) = problem.limits;
     let n: usize = problem.n;
 
-    let result = integrate(method, f, a, b, n) as f32;
+    let result = integrate(method, f, a, b, n);
 
     let test_passed = problem.check_result(result);
     let test_result = if test_passed { "passed" } else { "failed" };
@@ -117,7 +117,7 @@ fn test_problem_f32(problem: Problem<f32>, method: Methods) {
     assert!(problem.check_result(result));
 }
 
-fn integrate<F: Float + Send + Sync>(method: Methods, f: fn(F) -> F, a: F, b: F, n: usize) -> f64 {
+fn integrate<F: Float + Send + Sync>(method: Methods, f: fn(F) -> F, a: F, b: F, n: usize) -> F {
     match method {
         Methods::Rectangle => rectangle_rule(f, a, b, n),
         Methods::Trapezoidal => trapezoidal_rule(f, a, b, n),
