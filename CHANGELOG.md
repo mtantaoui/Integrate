@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `rules` module: `GaussLegendre`, `GaussHermite`, `GaussLaguerre`, `GaussChebyshev1` and `GaussChebyshev2` compute their nodes once and can be reused for many integrals. Invalid limits give NaN instead of a panic, and `integrate_batch` does not allocate once its buffer has grown
 - `nodes` module: public generators for the nodes and weights of the Gauss-Legendre, Gauss-Hermite, Gauss-Laguerre and Gauss-Chebyshev rules, in ascending order
 - `IntegrateError`, a public `#[non_exhaustive]` error type implementing `std::error::Error`
 

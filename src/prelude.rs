@@ -22,6 +22,7 @@
 //! | [`simpson_rule`] | Simpson's 1/3 rule |
 //! | [`trapezoidal_rule`] | Trapezoidal rule |
 //! | [`romberg_method`] | Romberg integration using Richardson extrapolation |
+//! | [`GaussLegendre`], [`GaussHermite`], [`GaussLaguerre`], [`GaussChebyshev1`], [`GaussChebyshev2`] | Gauss rules that compute their nodes once; see [`crate::rules`] |
 //! | [`IntegrateError`] | Error type of the fallible functions |
 //! | `*_batch` (e.g. [`simpson_rule_batch`]) | Batch-integrand variant of every rule above except [`adaptive_simpson_method`]; see [`crate::batch`] |
 
@@ -40,3 +41,6 @@ pub use crate::gauss_quadrature::{
 };
 pub use crate::newton_cotes::{newton_rule, rectangle_rule, simpson_rule, trapezoidal_rule};
 pub use crate::romberg::romberg_method;
+pub use crate::rules::{
+    GaussChebyshev1, GaussChebyshev2, GaussHermite, GaussLaguerre, GaussLegendre,
+};
