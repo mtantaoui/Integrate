@@ -26,6 +26,12 @@
 //! | [`GaussChebyshev1`] | $\int_{-1}^{1} f(x) / \sqrt{1-x^2}\\,dx$ |
 //! | [`GaussChebyshev2`] | $\int_{-1}^{1} f(x) \sqrt{1-x^2}\\,dx$ |
 //!
+//! # Use in optimizers
+//!
+//! The nodes do not depend on the integrand, so if $f(x, \theta)$ is smooth in
+//! $\theta$, the computed integral is too. This makes these rules suitable for
+//! gradient-based optimizers, unlike adaptive methods.
+//!
 //! # Errors and invalid limits
 //!
 //! The number of points is checked once, by `new`. Integrating never fails

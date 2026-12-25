@@ -130,3 +130,7 @@ If a subinterval is bisected until its length reaches `min_h` without the tolera
 being satisfied, the method returns an error. This typically signals a singularity or
 extremely rapid variation; try splitting the interval manually at the problem point,
 reducing `min_h`, or increasing `tolerance`.
+
+The points depend on the integrand, so the result is not a smooth function of the integrand's
+parameters. Inside a gradient-based optimizer, use a fixed rule instead; see
+[Using Integrate inside an optimizer](../optimizer.md).

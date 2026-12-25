@@ -37,6 +37,12 @@ use crate::{
 ///  * `min_h` — Minimum allowed subinterval length; must be a positive finite float.
 ///  * `tolerance` — Desired absolute error bound; must be a positive finite float.
 ///
+/// # Use in optimizers
+///
+/// The points depend on the integrand, so the result is not a smooth function of the
+/// parameters of $f$: it jumps when the subdivision changes. Inside a gradient-based
+/// optimizer, use a fixed rule such as [`GaussLegendre`](crate::rules::GaussLegendre).
+///
 /// # Panics
 ///
 /// - Panics if `min_h` is zero, negative, infinite, or NaN.

@@ -6,7 +6,7 @@ Add `integrate` to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-integrate = "0.4"
+integrate = "0.5"
 ```
 
 ## Your First Integral
@@ -23,25 +23,46 @@ println!("Exact:    {:.6}", std::f64::consts::E - 1.0);
 
 ## Using the Prelude
 
-For convenience, you can import all methods at once with:
+For convenience, you can import the integration functions and rule types at once with:
 
 ```rust
 use integrate::prelude::*;
 ```
 
-This exposes all 11 integration functions directly.
+The functions for sampled data and for nodes and weights stay in their own modules,
+`integrate::sampled` and `integrate::nodes`.
 
 ## Choosing a Method
 
 | You want to integrate… | Recommended method |
 |---|---|
-| A smooth function on \\([a, b]\\) | [`legendre_rule`] or [`trapezoidal_rule`] |
-| A function with variable smoothness | [`adaptive_simpson_method`] |
-| A smooth function to high precision | [`romberg_method`] |
-| \\(f(x)\\,e^{-x}\\) over \\([0, \infty)\\) | [`gauss_laguerre_rule`] |
-| \\(f(x)\\,e^{-x^2}\\) over \\((-\infty, \infty)\\) | [`gauss_hermite_rule`] |
-| \\(f(x)/\sqrt{1-x^2}\\) over \\([-1,1]\\) | [`gauss_chebyshev1_rule`] |
-| \\(f(x)\sqrt{1-x^2}\\) over \\([-1,1]\\) | [`gauss_chebyshev2_rule`] |
+| A smooth function on \\([a, b]\\) | `legendre_rule` or `trapezoidal_rule` |
+| A function with variable smoothness | `adaptive_simpson_method` |
+| A smooth function to high precision | `romberg_method` |
+| \\(f(x)\\,e^{-x}\\) over \\([0, \infty)\\) | `gauss_laguerre_rule` |
+| \\(f(x)\\,e^{-x^2}\\) over \\((-\infty, \infty)\\) | `gauss_hermite_rule` |
+| \\(f(x)/\sqrt{1-x^2}\\) over \\([-1,1]\\) | `gauss_first_kind_chebyshev_rule` |
+| \\(f(x)\sqrt{1-x^2}\\) over \\([-1,1]\\) | `gauss_second_kind_chebyshev_rule` |
+| A smooth function, with an error estimate | `gauss_kronrod_rule` |
+| The same kind of integral many times | the types in `integrate::rules` |
+| Measured or simulated samples | `trapezoid` or `simpson` in `integrate::sampled` |
+
+## Reusing a Rule
+
+The rule functions compute their nodes on every call. To evaluate many integrals, create the
+rule once:
+
+```rust,editable
+use integrate::rules::GaussLegendre;
+
+let rule = GaussLegendre::<f64>::new(20).unwrap();
+for theta in [0.5, 1.0, 2.0] {
+    let integral = rule.integrate(|x| (theta * x).exp(), 0.0, 1.0);
+    println!("{integral:.6}");
+}
+```
+
+See [Using Integrate inside an optimizer](./optimizer.md) for more.
 
 ## Generics: f32 and f64
 
