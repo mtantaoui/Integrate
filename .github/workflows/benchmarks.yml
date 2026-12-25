@@ -16,7 +16,8 @@ env:
 jobs:
   benchmarks:
     name: Run benchmarks
-    runs-on: ubuntu-24.04
+    # Pinned so that image upgrades don't break the job or shift the baselines.
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
 
@@ -28,8 +29,12 @@ jobs:
       - name: Install cargo-codspeed
         run: cargo install cargo-codspeed --locked
 
+      - name: Build benchmarks
+        run: cargo codspeed build
+
       - name: Run benchmarks
-        uses: CodSpeedHQ/action@v3
+        uses: CodSpeedHQ/action@v5
         with:
           token: ${{ secrets.CODSPEED_TOKEN }}
-          run: cargo codspeed build && cargo codspeed run
+          mode: simulation
+          run: cargo codspeed run
