@@ -8,11 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `nodes` module: public generators for the nodes and weights of the Gauss-Legendre, Gauss-Hermite, Gauss-Laguerre and Gauss-Chebyshev rules, in ascending order
 - `IntegrateError`, a public `#[non_exhaustive]` error type implementing `std::error::Error`
 
 ### Changed
 - **Breaking:** `adaptive_simpson_method` returns `IntegrateError::ToleranceNotReached` instead of `AdaptiveSimpsonError`, which could not be named outside the crate
 - `adaptive_simpson_method` no longer requires the integrand to be `Copy` or `Sync`, so closures can own captured data
+- Gauss-Legendre and Gauss-Chebyshev rules now visit their nodes in ascending order, and the nodes are exactly symmetric about 0; results may differ in the last bits. For odd `n` the middle node is now exactly the midpoint (it was off by ~6e-17), so an integrand undefined there, such as `sin(x)/x` on `[-1, 1]`, returns NaN
+- `f32` Gauss-Laguerre, Gauss-Hermite and Gauss-Chebyshev rules now use `f64` weights (more accurate)
 - `itertools` is now a dev-dependency only
 
 ## [0.4.1] - 2026-11-02

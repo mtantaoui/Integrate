@@ -2,9 +2,7 @@
 
 use std::f64::consts::PI;
 
-use num::Float;
-
-use super::polynomial_roots::{cast, find_root, inverse_square, recurrence, Eval};
+use super::polynomial_roots::{find_root, inverse_square, recurrence, Eval};
 
 /// Returns `(zeros, weights)` for the $n$-point Gauss-Hermite quadrature rule,
 /// zeros in ascending order.
@@ -19,12 +17,7 @@ use super::polynomial_roots::{cast, find_root, inverse_square, recurrence, Eval}
 ///
 /// Everything is computed in `f64` and nothing overflows for any $n$;
 /// weights smaller than the smallest `f64` underflow to zero.
-pub fn roots_hermite<F: Float>(n: usize) -> (Vec<F>, Vec<F>) {
-    let (zeros, weights) = hermite_f64(n);
-    (cast(zeros), cast(weights))
-}
-
-fn hermite_f64(n: usize) -> (Vec<f64>, Vec<f64>) {
+pub fn roots_hermite(n: usize) -> (Vec<f64>, Vec<f64>) {
     let nf = n as f64;
 
     // p_j = a_j x p_{j-1} - b_j p_{j-2}, with a_j = sqrt(2/j), b_j = sqrt((j-1)/j).
@@ -109,7 +102,7 @@ mod tests {
             0.393_619_323_152_241_2,
             0.019_953_242_059_045_913,
         ];
-        let (zeros, weights) = roots_hermite::<f64>(5);
+        let (zeros, weights) = roots_hermite(5);
         for i in 0..5 {
             assert!((zeros[i] - x[i]).abs() < 1e-15, "x[{i}] = {}", zeros[i]);
             assert!((weights[i] - w[i]).abs() < 1e-15, "w[{i}] = {}", weights[i]);
@@ -121,7 +114,7 @@ mod tests {
         for n in [
             1_usize, 2, 3, 4, 5, 10, 20, 50, 100, 171, 200, 500, 1000, 2000,
         ] {
-            let (x, w) = roots_hermite::<f64>(n);
+            let (x, w) = roots_hermite(n);
             assert!(x.windows(2).all(|p| p[0] < p[1]), "n={n}: zeros not sorted");
             for k in 0..(n as u32).min(6) {
                 let sum: f64 = x
@@ -136,13 +129,5 @@ mod tests {
                 );
             }
         }
-    }
-
-    #[test]
-    fn f32_nodes_and_weights() {
-        let (x, w) = roots_hermite::<f32>(20);
-        let sum: f32 = w.iter().sum();
-        assert!((sum - PI.sqrt() as f32).abs() < 1e-6);
-        assert!(x.iter().all(|x| x.is_finite()));
     }
 }

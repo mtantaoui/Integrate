@@ -1,8 +1,6 @@
 //! Zeros of orthogonal polynomials by Newton's method on their three-term
 //! recurrence, used for the Gauss-Hermite and Gauss-Laguerre rules.
 
-use num::Float;
-
 const MAX_NEWTON_ITERATIONS: usize = 100;
 
 const RESCALE_THRESHOLD: f64 = 1e150;
@@ -90,14 +88,6 @@ pub(crate) fn inverse_square(dp: f64, log_scale: f64) -> f64 {
     } else {
         (-2.0 * (dp.abs().ln() + log_scale)).exp()
     }
-}
-
-/// Converts `f64` nodes or weights to `F`.
-pub(crate) fn cast<F: Float>(values: Vec<f64>) -> Vec<F> {
-    values
-        .into_iter()
-        .map(|v| F::from(v).expect("failed to convert quadrature node/weight"))
-        .collect()
 }
 
 /// Finds zero number `found.len()` of $p_n$ (counted from the side where the

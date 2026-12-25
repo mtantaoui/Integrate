@@ -1,8 +1,6 @@
 //! Gauss-Laguerre nodes and weights.
 
-use num::Float;
-
-use super::polynomial_roots::{cast, find_root, inverse_square, recurrence, Eval};
+use super::polynomial_roots::{find_root, inverse_square, recurrence, Eval};
 
 /// Returns `(zeros, weights)` for the $n$-point Gauss-Laguerre quadrature
 /// rule, zeros in ascending order.
@@ -16,12 +14,7 @@ use super::polynomial_roots::{cast, find_root, inverse_square, recurrence, Eval}
 ///
 /// Everything is computed in `f64` and nothing overflows for any $n$;
 /// weights smaller than the smallest `f64` underflow to zero.
-pub fn roots_laguerre<F: Float>(n: usize) -> (Vec<F>, Vec<F>) {
-    let (zeros, weights) = laguerre_f64(n);
-    (cast(zeros), cast(weights))
-}
-
-fn laguerre_f64(n: usize) -> (Vec<f64>, Vec<f64>) {
+pub fn roots_laguerre(n: usize) -> (Vec<f64>, Vec<f64>) {
     let nf = n as f64;
 
     // L_j = (c_j - x / j) L_{j-1} - d_j L_{j-2}, with c_j = (2j - 1) / j and
@@ -286,7 +279,7 @@ mod laguerre_tests {
     #[test]
     fn matches_scipy_n100() {
         // The tables have 9 significant digits and list the zeros in descending order.
-        let (zeros, weights) = roots_laguerre::<f64>(100);
+        let (zeros, weights) = roots_laguerre(100);
         let rel = |a: f64, b: f64| ((a - b) / b).abs();
         for (i, (x, w)) in zeros.iter().zip(&weights).rev().enumerate() {
             assert!(rel(*x, FIRST_100_LAGUERRE_ROOTS[i]) < 1e-8, "x[{i}] = {x}");
@@ -314,7 +307,7 @@ mod laguerre_tests {
             0.003_611_758_679_922_048_3,
             2.336_997_238_577_623e-5,
         ];
-        let (zeros, weights) = roots_laguerre::<f64>(5);
+        let (zeros, weights) = roots_laguerre(5);
         for i in 0..5 {
             assert!(
                 ((zeros[i] - x[i]) / x[i]).abs() < 1e-14,
@@ -333,7 +326,7 @@ mod laguerre_tests {
     fn moments_are_exact() {
         // sum_i w_i x_i^k = k!, exact for k < 2n.
         for n in [1_usize, 2, 3, 4, 5, 10, 20, 50, 100, 200, 500, 1000, 2000] {
-            let (x, w) = roots_laguerre::<f64>(n);
+            let (x, w) = roots_laguerre(n);
             assert!(x.windows(2).all(|p| p[0] < p[1]), "n={n}: zeros not sorted");
             let mut exact = 1.0;
             for k in 0..(2 * n as i32).min(8) {
