@@ -62,6 +62,17 @@
 //! | [`rules::GaussChebyshev1`] | [`gauss_quadrature::gauss_first_kind_chebyshev_rule`] |
 //! | [`rules::GaussChebyshev2`] | [`gauss_quadrature::gauss_second_kind_chebyshev_rule`] |
 //!
+//! ## Sampled data ([`sampled`])
+//!
+//! Integrals of existing values instead of a function:
+//!
+//! | Function | Description |
+//! |---|---|
+//! | [`sampled::trapezoid`] | Trapezoidal rule, evenly spaced samples |
+//! | [`sampled::trapezoid_xy`] | Trapezoidal rule, samples at given abscissas |
+//! | [`sampled::simpson`] | Simpson's rule, evenly spaced samples |
+//! | [`sampled::cumulative_trapezoid`] | Running trapezoidal integral |
+//!
 //! ## Nodes and weights ([`nodes`])
 //!
 //! The nodes and weights behind the Gauss rules, for building your own sums:
@@ -142,6 +153,7 @@ pub mod nodes;
 pub mod prelude;
 pub mod romberg;
 pub mod rules;
+pub mod sampled;
 mod utils;
 
 pub use error::IntegrateError;
