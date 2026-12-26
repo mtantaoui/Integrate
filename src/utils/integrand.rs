@@ -46,6 +46,25 @@ fn add_weighted<const W: usize>(sums: &mut [f64; W], w: [f64; W], fx: f64) {
     }
 }
 
+/// Adds the weighted values of one chunk to `sums`.
+///
+/// Never inlined: inside a large caller, the compiler may keep the running
+/// totals on the stack instead of in registers, which makes this loop several
+/// times slower.
+#[inline(never)]
+fn add_chunk<F: Float, const W: usize>(
+    values: &[F],
+    weight: impl Fn(usize) -> [f64; W],
+    sums: &mut [f64; W],
+) {
+    let mut totals = *sums;
+    for (j, fx) in values.iter().enumerate() {
+        let fx = fx.to_f64().expect("failed to convert f(x) to f64");
+        add_weighted(&mut totals, weight(j), fx);
+    }
+    *sums = totals;
+}
+
 /// Point-wise integrand `Fn(F) -> F`, evaluated one node at a time.
 pub struct Scalar<Func>(pub Func);
 
@@ -130,10 +149,7 @@ where
 
             (self.func)(xs);
 
-            for (j, &fx) in xs.iter().enumerate() {
-                let fx = fx.to_f64().expect("failed to convert f(x) to f64");
-                add_weighted(sums, weight(start + j), fx);
-            }
+            add_chunk(xs, |j| weight(start + j), sums);
 
             start += len;
         }
