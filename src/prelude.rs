@@ -11,6 +11,7 @@
 //! | Symbol | Description |
 //! |---|---|
 //! | [`adaptive_gauss_kronrod`] | Adaptive Gauss-Kronrod method, with [`AdaptiveOptions`], [`AdaptiveResult`] and [`AdaptiveStatus`] |
+//! | [`TanhSinh`] | Tanh-sinh rule for singularities at a limit |
 //! | [`adaptive_simpson_method`] | Adaptive Simpson's method with automatic step-size refinement |
 //! | [`gauss_first_kind_chebyshev_rule`] | Gauss-Chebyshev quadrature rule of the first kind |
 //! | [`gauss_hermite_rule`] | Gauss-Hermite quadrature rule for integrals over $(-\infty, +\infty)$ |
@@ -30,7 +31,7 @@
 
 pub use crate::adaptive_quadrature::{
     adaptive_gauss_kronrod, adaptive_simpson_method, AdaptiveOptions, AdaptiveResult,
-    AdaptiveStatus,
+    AdaptiveStatus, TanhSinh,
 };
 pub use crate::batch::{
     adaptive_gauss_kronrod_batch, gauss_first_kind_chebyshev_rule_batch, gauss_hermite_rule_batch,

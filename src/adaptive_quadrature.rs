@@ -7,6 +7,7 @@
 //! | Function | Use it for |
 //! |---|---|
 //! | [`adaptive_gauss_kronrod`] | most integrands, including singular ones at a limit, and infinite intervals |
+//! | [`TanhSinh`] | singular integrands at a limit, to nearly full accuracy |
 //! | [`adaptive_simpson_method`] | low accuracy, simple integrands |
 //!
 //! The points depend on the integrand, so the results are not smooth functions
@@ -29,6 +30,8 @@ use crate::{
         qags::{self, Domain},
     },
 };
+
+pub use crate::tanh_sinh::TanhSinh;
 
 /// Settings of [`adaptive_gauss_kronrod`].
 ///
@@ -70,13 +73,14 @@ impl Default for AdaptiveOptions {
     }
 }
 
-/// Why [`adaptive_gauss_kronrod`] stopped.
+/// Why [`adaptive_gauss_kronrod`] or [`TanhSinh`] stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum AdaptiveStatus {
     /// The estimated error meets the tolerance.
     Converged,
-    /// The largest number of subintervals was reached first.
+    /// The largest number of subintervals, or the last level of [`TanhSinh`],
+    /// was reached first.
     MaxSubdivisions,
     /// Round-off prevents a smaller error, or no subinterval can be split any
     /// further. This also happens at a singularity inside the interval.
@@ -87,11 +91,12 @@ pub enum AdaptiveStatus {
     /// be added.
     NonFinite,
     /// A limit is NaN, both limits are the same infinity, a tolerance is
-    /// negative or NaN, or `max_subdivisions` is 0.
+    /// negative or NaN, or `max_subdivisions` is 0. For [`TanhSinh`], also if a
+    /// limit is infinite.
     InvalidInput,
 }
 
-/// Result of [`adaptive_gauss_kronrod`].
+/// Result of [`adaptive_gauss_kronrod`] or [`TanhSinh`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct AdaptiveResult<F> {
@@ -160,10 +165,11 @@ pub struct AdaptiveResult<F> {
 ///   Split the integral there. This is also necessary where `f` is undefined:
 ///   $\sin(x)/x$ on $[-1, 1]$ gives [`NonFinite`](AdaptiveStatus::NonFinite),
 ///   because the first node is 0.
-/// - Next to a singularity at a limit other than 0, the integrand itself loses
-///   accuracy: in $1/\sqrt{1 - x}$, the subtraction cancels digits when $x$ is
-///   close to 1. The error estimate cannot see this. If possible, substitute
-///   the variable to move the singularity to 0.
+/// - A singularity at a limit that is large compared with the length of the
+///   interval costs accuracy, because $b - x$ loses digits when $x$ is close to
+///   $b$: the relative error for $1/\sqrt{b - x}$ is about 1e-13 on $[0, 1]$,
+///   but 1e-8 on $[10^6, 10^6 + 1]$. Use
+///   [`TanhSinh::integrate_with_distances`] there.
 ///
 /// # Examples
 ///

@@ -87,6 +87,7 @@ Integrate supports a variety of numerical integration techniques:
 
   - Adaptive Gauss-Kronrod, QUADPACK's QAGS and QAGI, also for singularities at the limits and
     infinite intervals (from 0.6)
+  - Tanh-sinh, for strong singularities at a limit (from 0.6)
   - Adaptive Simpson's method
 
 - Romberg’s method.
