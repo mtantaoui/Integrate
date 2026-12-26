@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `qmc` module: `Sobol` (up to 1024 dimensions, plain or with Owen scrambling) and `Halton` (plain or with a random shift) sequences. The points for a given seed are part of the public interface
+- `IntegrateError::InvalidDimension`
+
 ## [0.5.2] - 2026-12-26
 
 ### Fixed
@@ -110,7 +114,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Wrong sign in Gauss-Hermite weight function documentation
 - Wrong integration limits in Gauss-Chebyshev documentation
 
-[Unreleased]: https://github.com/mtantaoui/Integrate/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/mtantaoui/Integrate/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/mtantaoui/Integrate/compare/v0.5.1...v0.5.2
+[0.5.1]: https://github.com/mtantaoui/Integrate/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/mtantaoui/Integrate/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/mtantaoui/Integrate/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mtantaoui/Integrate/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/mtantaoui/Integrate/compare/v0.3.0...v0.3.1

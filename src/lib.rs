@@ -85,6 +85,15 @@
 //! | [`nodes::gauss_chebyshev1`] | $1/\sqrt{1-x^2}$ | $(-1, 1)$ |
 //! | [`nodes::gauss_chebyshev2`] | $\sqrt{1-x^2}$ | $[-1, 1]$ |
 //!
+//! ## Low-discrepancy sequences ([`qmc`])
+//!
+//! Evenly spread points in the unit cube, for quasi-Monte Carlo methods:
+//!
+//! | Type | Description |
+//! |---|---|
+//! | [`qmc::Sobol`] | Sobol sequence, plain or scrambled, up to 1024 dimensions |
+//! | [`qmc::Halton`] | Halton sequence, plain or shifted |
+//!
 //! ## Batch integrands ([`batch`])
 //!
 //! Every fixed-node rule has a `_batch` variant whose integrand evaluates a
@@ -163,6 +172,7 @@ pub mod gauss_quadrature;
 pub mod newton_cotes;
 pub mod nodes;
 pub mod prelude;
+pub mod qmc;
 pub mod romberg;
 pub mod rules;
 pub mod sampled;

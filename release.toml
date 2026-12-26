@@ -23,7 +23,9 @@ push = true
 # publish job.
 publish = false
 
-# Update the version field in Cargo.toml.
+# Update CHANGELOG.md: date the [Unreleased] section, and add the version's
+# compare link at the bottom.
 pre-release-replacements = [
   { file = "CHANGELOG.md", search = "## \\[Unreleased\\]", replace = "## [Unreleased]\n\n## [{{version}}] - {{date}}" },
+  { file = "CHANGELOG.md", search = "\\[Unreleased\\]: .*", replace = "[Unreleased]: https://github.com/mtantaoui/Integrate/compare/v{{version}}...HEAD\n[{{version}}]: https://github.com/mtantaoui/Integrate/compare/v{{prev_version}}...v{{version}}" },
 ]
