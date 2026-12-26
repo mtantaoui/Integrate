@@ -43,7 +43,7 @@ The functions for sampled data and for nodes and weights stay in their own modul
 | \\(f(x)\\,e^{-x^2}\\) over \\((-\infty, \infty)\\) | `gauss_hermite_rule` |
 | \\(f(x)/\sqrt{1-x^2}\\) over \\([-1,1]\\) | `gauss_first_kind_chebyshev_rule` |
 | \\(f(x)\sqrt{1-x^2}\\) over \\([-1,1]\\) | `gauss_second_kind_chebyshev_rule` |
-| A difficult function, e.g. singular at a limit | `adaptive_gauss_kronrod` (from 0.6) |
+| A difficult function, e.g. singular at a limit, or an infinite interval | `adaptive_gauss_kronrod` (from 0.6) |
 | A smooth function, with an error estimate | `gauss_kronrod_rule` |
 | The same kind of integral many times | the types in `integrate::rules` |
 | A function of several variables | `qmc_integrate` in `integrate::qmc` (from 0.6) |

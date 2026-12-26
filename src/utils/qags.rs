@@ -1,4 +1,5 @@
-//! Port of QUADPACK's `dqagse`, `dqpsrt`, `dqelg` and `dqk21` (public domain,
+//! Port of QUADPACK's `dqagse`, `dqagie`, `dqpsrt`, `dqelg`, `dqk21` and
+//! `dqk15i` (public domain,
 //! <https://www.netlib.org/quadpack/>): R. Piessens, E. de Doncker-Kapenga,
 //! C. W. Überhuber, D. K. Kahaner, *QUADPACK: A Subroutine Package for
 //! Automatic Integration*, Springer, 1983.
@@ -52,7 +53,7 @@ impl Interval {
 }
 
 /// Estimates of one application of a Gauss-Kronrod rule.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Estimate {
     value: f64,
     error: f64,
@@ -69,48 +70,149 @@ struct Machine {
     min_positive: f64,
 }
 
-/// Node `x` of $[-1, 1]$ mapped to $[a, b]$, given its center and half width.
-#[inline]
-fn node<F: Float>(center: f64, half: f64, x: f64) -> F {
-    to_float(center + half * x)
-}
-
 #[inline]
 fn center_and_half_width(a: f64, b: f64) -> (f64, f64) {
     // Halving first cannot overflow.
     (0.5 * a + 0.5 * b, 0.5 * b - 0.5 * a)
 }
 
-/// Writes the nodes of the rule on $[a, b]$ to `out`, in ascending order.
-fn write_nodes<F: Float>(table: &KronrodTable, a: f64, b: f64, out: &mut [F]) {
-    let (center, half) = center_and_half_width(a, b);
-    for (j, x) in out.iter_mut().enumerate() {
-        *x = node(center, half, table.node(j));
+/// Domain of integration. The infinite ones are mapped to $t \in (0, 1]$ as in
+/// `dqagie`, with $dx = dt/t^2$. Infinity is at $t = 0$, where floating-point
+/// numbers are dense.
+#[derive(Clone, Copy)]
+pub enum Domain {
+    /// $[a, b]$, with finite $a < b$.
+    Finite(f64, f64),
+    /// $[a, \infty)$, with $x = a + (1-t)/t$.
+    From(f64),
+    /// $(-\infty, b]$, with $x = b - (1-t)/t$.
+    UpTo(f64),
+    /// $(-\infty, \infty)$, as the integral of $f(x) + f(-x)$ over
+    /// $[0, \infty)$.
+    Whole,
+}
+
+impl Domain {
+    /// Interval of the variable `t`.
+    fn interval(self) -> (f64, f64) {
+        match self {
+            Domain::Finite(a, b) => (a, b),
+            _ => (0.0, 1.0),
+        }
+    }
+
+    /// Number of evaluations of the integrand for each node.
+    fn evals_per_node(self) -> usize {
+        match self {
+            Domain::Whole => 2,
+            _ => 1,
+        }
+    }
+
+    /// The point `x` for a value of `t`. Infinite for `t = 0` if the domain is.
+    #[inline]
+    fn point(self, t: f64) -> f64 {
+        match self {
+            Domain::Finite(..) => t,
+            Domain::From(a) => a + (1.0 - t) / t,
+            Domain::UpTo(b) => b - (1.0 - t) / t,
+            Domain::Whole => (1.0 - t) / t,
+        }
     }
 }
 
-/// Whether all the nodes on $[a, b]$ are strictly inside after rounding to `F`.
-fn nodes_are_inside<F: Float>(table: &KronrodTable, a: f64, b: f64) -> bool {
-    let (center, half) = center_and_half_width(a, b);
-    let inside = |x: F| {
-        let x = x.to_f64().unwrap();
-        a < x && x < b
-    };
-    // The outermost nodes are the closest to the ends.
-    inside(node(center, half, table.node(0))) && inside(node(center, half, -table.node(0)))
+/// Applies the rule to the integrand on intervals of `t`.
+struct Evaluator<'a, F, Func> {
+    f: &'a mut Func,
+    table: &'static KronrodTable,
+    domain: Domain,
+    machine: Machine,
+    /// Points passed to the integrand, overwritten with its values.
+    buffer: Vec<F>,
+    /// Integrand of `t` at the nodes of one interval. Empty if the domain is
+    /// finite, as the values in `buffer` are used directly.
+    values: Vec<f64>,
+    n_evals: usize,
 }
 
-/// `dqk21` and its variants, from the values at the nodes in ascending order.
+impl<F: Float, Func: FnMut(&mut [F])> Evaluator<'_, F, Func> {
+    /// Estimates for up to two intervals, with a single call to the integrand.
+    /// `None` if a value, or a sum, is infinite or NaN.
+    fn estimate<const N: usize>(&mut self, intervals: [(f64, f64); N]) -> Option<[Estimate; N]> {
+        let nodes = self.table.len();
+        let points = nodes * self.domain.evals_per_node();
+        let buffer = &mut self.buffer[..N * points];
+        for ((a, b), chunk) in intervals.into_iter().zip(buffer.chunks_exact_mut(points)) {
+            let (center, half) = center_and_half_width(a, b);
+            // For the whole line, the second half of the chunk is for -x.
+            let (right, left) = chunk.split_at_mut(nodes);
+            for (j, x) in right.iter_mut().enumerate() {
+                *x = to_float(self.domain.point(center + half * self.table.node(j)));
+            }
+            for (x, mirrored) in right.iter().zip(left) {
+                *mirrored = -*x;
+            }
+        }
+        (self.f)(buffer);
+        self.n_evals += buffer.len();
+
+        let mut estimates = [Estimate::default(); N];
+        for (((a, b), chunk), out) in intervals
+            .into_iter()
+            .zip(buffer.chunks_exact(points))
+            .zip(&mut estimates)
+        {
+            let (center, half) = center_and_half_width(a, b);
+            let to_f64 = |fx: F| fx.to_f64().unwrap();
+            if let Domain::Finite(..) = self.domain {
+                *out = estimate(self.table, |j| to_f64(chunk[j]), half, self.machine)?;
+                continue;
+            }
+            let (right, left) = chunk.split_at(nodes);
+            for (y, fx) in self.values.iter_mut().zip(right) {
+                *y = to_f64(*fx);
+            }
+            for (y, fx) in self.values.iter_mut().zip(left) {
+                *y += to_f64(*fx);
+            }
+            for (j, y) in self.values.iter_mut().enumerate() {
+                let t = center + half * self.table.node(j);
+                // t² could underflow.
+                *y = *y / t / t;
+            }
+            *out = estimate(self.table, |j| self.values[j], half, self.machine)?;
+        }
+        Some(estimates)
+    }
+
+    /// Whether the points for all the nodes on $[a, b]$ are finite, and
+    /// strictly between the points for $a$ and $b$, after rounding to `F`.
+    fn can_evaluate(&self, a: f64, b: f64) -> bool {
+        let (center, half) = center_and_half_width(a, b);
+        let ends = (self.domain.point(a), self.domain.point(b));
+        let (low, high) = (ends.0.min(ends.1), ends.0.max(ends.1));
+        // The outermost nodes are the closest to the ends.
+        [self.table.node(0), -self.table.node(0)]
+            .into_iter()
+            .all(|node| {
+                let x: F = to_float(self.domain.point(center + half * node));
+                let x = x.to_f64().unwrap();
+                x.is_finite() && low < x && x < high
+            })
+    }
+}
+
+/// `dqk21` and its variants. `value(j)` is the value at node `j`, in ascending
+/// order.
 /// Returns `None` if a value, or a sum, is infinite or NaN.
-fn estimate<F: Float>(
+fn estimate(
     table: &KronrodTable,
-    values: &[F],
+    value: impl Fn(usize) -> f64,
     half: f64,
     machine: Machine,
 ) -> Option<Estimate> {
-    let last = values.len() - 1;
+    let last = table.len() - 1;
     let middle = last / 2;
-    let value = |j: usize| values[j].to_f64().unwrap();
 
     let [weight, gauss_weight] = table.weights(middle);
     let center = value(middle);
@@ -301,13 +403,12 @@ fn reorder(
     position
 }
 
-/// `dqagse`: integral over $[a, b]$, with finite $a < b$ and valid options.
+/// `dqagse` and `dqagie`: integral over `domain`, with valid options.
 ///
-/// `f` overwrites a slice of nodes with the values of the integrand.
+/// `f` overwrites a slice of points with the values of the integrand.
 pub fn integrate<F: Float>(
     f: &mut impl FnMut(&mut [F]),
-    a: f64,
-    b: f64,
+    domain: Domain,
     options: &AdaptiveOptions,
 ) -> Outcome {
     let table = options.rule.table();
@@ -317,27 +418,36 @@ pub fn integrate<F: Float>(
     };
     let tolerance = |value: f64| options.abs_tol.max(options.rel_tol * value.abs());
     let limit = options.max_subdivisions;
-    let points = table.len();
     let non_finite = |n_evals| Outcome {
         value: f64::NAN,
         error: f64::NAN,
         n_evals,
         status: AdaptiveStatus::NonFinite,
     };
+    let mut rule = Evaluator {
+        f,
+        table,
+        domain,
+        machine,
+        buffer: vec![F::zero(); 2 * table.len() * domain.evals_per_node()],
+        values: match domain {
+            Domain::Finite(..) => Vec::new(),
+            _ => vec![0.0; table.len()],
+        },
+        n_evals: 0,
+    };
 
     // First approximation.
-    let mut buffer = vec![F::zero(); 2 * points];
-    write_nodes(table, a, b, &mut buffer[..points]);
-    f(&mut buffer[..points]);
-    let mut n_evals = points;
+    let (a, b) = domain.interval();
     let half = center_and_half_width(a, b).1;
-    let Some(first) = estimate(table, &buffer[..points], half, machine) else {
-        return non_finite(n_evals);
+    let Some([first]) = rule.estimate([(a, b)]) else {
+        return non_finite(rule.n_evals);
     };
+    let first_evals = rule.n_evals;
     let done = |status| Outcome {
         value: first.value,
         error: first.error,
-        n_evals: points,
+        n_evals: first_evals,
         status,
     };
     let bound = tolerance(first.value);
@@ -403,7 +513,7 @@ pub fn integrate<F: Float>(
             };
             let Interval { a, b, .. } = intervals[index];
             let middle = center_and_half_width(a, b).0;
-            if nodes_are_inside::<F>(table, a, middle) && nodes_are_inside::<F>(table, middle, b) {
+            if rule.can_evaluate(a, middle) && rule.can_evaluate(middle, b) {
                 break Some((index, middle));
             }
             order.remove(position);
@@ -421,23 +531,8 @@ pub fn integrate<F: Float>(
 
         // Bisect the interval.
         let old = intervals[index];
-        let (left, right) = buffer.split_at_mut(points);
-        write_nodes(table, old.a, middle, left);
-        write_nodes(table, middle, old.b, right);
-        f(&mut buffer);
-        n_evals += 2 * points;
-        let (left, right) = buffer.split_at(points);
-        let halves = (
-            estimate(table, left, center_and_half_width(old.a, middle).1, machine),
-            estimate(
-                table,
-                right,
-                center_and_half_width(middle, old.b).1,
-                machine,
-            ),
-        );
-        let (Some(left), Some(right)) = halves else {
-            return non_finite(n_evals);
+        let Some([left, right]) = rule.estimate([(old.a, middle), (middle, old.b)]) else {
+            return non_finite(rule.n_evals);
         };
 
         // Improve the previous approximations.
@@ -603,7 +698,7 @@ pub fn integrate<F: Float>(
         }
     }
     if !result.is_finite() {
-        return non_finite(n_evals);
+        return non_finite(rule.n_evals);
     }
     let status = match status {
         Some(AdaptiveStatus::Divergent) => AdaptiveStatus::Divergent,
@@ -613,7 +708,7 @@ pub fn integrate<F: Float>(
     Outcome {
         value: result,
         error,
-        n_evals,
+        n_evals: rule.n_evals,
         status,
     }
 }
