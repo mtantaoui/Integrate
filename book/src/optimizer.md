@@ -161,7 +161,8 @@ The last argument is the standard deviation, not the variance. If it is 0, the r
 `f(mu)`; if it is negative, the result is NaN.
 
 For several independent variables, nest the calls. With \\(n\\) points and \\(d\\) variables this
-takes \\(n^d\\) evaluations, so it is practical only for a few variables.
+takes \\(n^d\\) evaluations, so it is practical only for a few variables. For more
+variables with uniform distributions, see [Quasi-Monte Carlo](qmc.md).
 
 ## Integrate simulated data
 

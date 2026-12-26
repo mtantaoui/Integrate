@@ -45,6 +45,7 @@ The functions for sampled data and for nodes and weights stay in their own modul
 | \\(f(x)\sqrt{1-x^2}\\) over \\([-1,1]\\) | `gauss_second_kind_chebyshev_rule` |
 | A smooth function, with an error estimate | `gauss_kronrod_rule` |
 | The same kind of integral many times | the types in `integrate::rules` |
+| A function of several variables | `qmc_integrate` in `integrate::qmc` (from 0.6) |
 | Measured or simulated samples | `trapezoid` or `simpson` in `integrate::sampled` |
 
 ## Reusing a Rule

@@ -9,7 +9,8 @@ use std::fmt;
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum IntegrateError {
-    /// The requested number of quadrature nodes is not valid, e.g. zero.
+    /// The requested number of nodes, points or randomizations is not valid,
+    /// e.g. zero.
     InvalidOrder,
     /// The number of dimensions is zero, or too large for the method.
     InvalidDimension,
@@ -23,7 +24,7 @@ pub enum IntegrateError {
 impl fmt::Display for IntegrateError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            IntegrateError::InvalidOrder => "invalid number of quadrature nodes",
+            IntegrateError::InvalidOrder => "invalid number of nodes, points or randomizations",
             IntegrateError::InvalidDimension => "invalid number of dimensions",
             IntegrateError::InvalidLimits => "integration limits must be finite",
             IntegrateError::ToleranceNotReached => {

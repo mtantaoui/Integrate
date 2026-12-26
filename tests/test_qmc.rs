@@ -1,5 +1,5 @@
 use integrate::{
-    qmc::{Halton, Sobol},
+    qmc::{qmc_integrate, Halton, Sobol},
     IntegrateError,
 };
 
@@ -311,4 +311,126 @@ fn sobol_length_mismatch_panics() {
 #[should_panic(expected = "multiple of the dimension")]
 fn halton_length_mismatch_panics() {
     Halton::new(3).unwrap().fill(&mut [0.0; 4]);
+}
+
+/// SplitMix64, as specified in the documentation of the module.
+fn split_mix(state: u64, i: u64) -> u64 {
+    let z = state.wrapping_add((i + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    let z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    let z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+#[test]
+fn integrate_is_the_mean_over_documented_seeds() {
+    let f = |p: &[f64]| (p[0] * p[1]).exp() + p[2];
+    let bounds = [(0.0, 1.0), (-1.0, 1.0), (2.0, 5.0)];
+    // Below, equal to and above the number of points generated at a time.
+    for n in [1, 2, 64, 256, 1024] {
+        let means: Vec<f64> = (0..5)
+            .map(|r| {
+                let points = scrambled(3, split_mix(42, r), n);
+                let sum: f64 = points
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .map(|u| f(&[u[0], -1.0 + 2.0 * u[1], 2.0 + 3.0 * u[2]]))
+                    .sum();
+                6.0 * (sum / n as f64)
+            })
+            .collect();
+        let mean = means.iter().sum::<f64>() / 5.0;
+        let variance = means.iter().map(|m| (m - mean).powi(2)).sum::<f64>() / 4.0;
+
+        let (estimate, error) = qmc_integrate(f, &bounds, n, 5, 42).unwrap();
+        assert!((estimate - mean).abs() < 1e-13, "n={n}");
+        assert!((error - (variance / 5.0).sqrt()).abs() < 1e-13, "n={n}");
+    }
+}
+
+#[test]
+fn integrate_evaluates_each_point_once_inside_the_box() {
+    let mut calls = 0;
+    let f = |p: &[f64]| {
+        calls += 1;
+        assert!(-3.0 < p[0] && p[0] < -1.0 && 10.0 < p[1] && p[1] < 10.5);
+        1.0
+    };
+    let result = qmc_integrate(f, &[(-1.0, -3.0), (10.0, 10.5)], 512, 3, 1);
+    assert_eq!(result, Ok((-1.0, 0.0)));
+    assert_eq!(calls, 512 * 3);
+}
+
+#[test]
+fn integrate_reversed_limits_change_the_sign() {
+    let f = |p: &[f64]| (p[0] - p[1]).exp();
+    let run = |bounds: [(f64, f64); 2]| qmc_integrate(f, &bounds, 64, 4, 9).unwrap();
+    let (value, error) = run([(0.0, 1.0), (2.0, 3.5)]);
+    assert_eq!(run([(1.0, 0.0), (2.0, 3.5)]), (-value, error));
+    assert_eq!(run([(1.0, 0.0), (3.5, 2.0)]), (value, error));
+}
+
+#[test]
+fn integrate_error_estimate_is_reliable() {
+    // Mean of the integral over 8 dimensions of a smooth function, in total
+    // 2^8 * 16 evaluations.
+    let f = |p: &[f64]| p.iter().map(|x| 1.0 + 0.5 * (x - 0.5)).product::<f64>();
+    let bounds = [(0.0, 1.0); 8];
+    let runs = 400;
+    let covered = (0..runs)
+        .filter(|seed| {
+            let (value, error) = qmc_integrate(f, &bounds, 256, 16, *seed).unwrap();
+            assert!(error > 0.0 && error < 1e-3, "{error}");
+            // 95% quantile of the t distribution with 15 degrees of freedom.
+            (value - 1.0).abs() < 2.131 * error
+        })
+        .count();
+    let coverage = covered as f64 / runs as f64;
+    assert!((0.91..0.985).contains(&coverage), "{coverage}");
+}
+
+#[test]
+fn integrate_errors() {
+    let f = |_: &[f64]| panic!("must not be called");
+    let unit = [(0.0, 1.0); 2];
+    let run = |bounds: &[(f64, f64)], n, r| qmc_integrate(f, bounds, n, r, 1);
+
+    let error = Err(IntegrateError::InvalidDimension);
+    assert_eq!(run(&[], 16, 4), error);
+    assert_eq!(run(&[(0.0, 1.0); 1025], 16, 4), error);
+
+    let error = Err(IntegrateError::InvalidOrder);
+    for n in [0, 3, 1000, usize::MAX] {
+        assert_eq!(run(&unit, n, 4), error, "n={n}");
+    }
+    #[cfg(target_pointer_width = "64")]
+    assert_eq!(run(&unit, 1 << 33, 4), error);
+    assert_eq!(run(&unit, 16, 0), error);
+    assert_eq!(run(&unit, 16, 1), error);
+
+    let error = Err(IntegrateError::InvalidLimits);
+    let (inf, nan) = (f64::INFINITY, f64::NAN);
+    for bad in [(0.0, inf), (-inf, 0.0), (inf, inf), (nan, 1.0), (0.0, nan)] {
+        assert_eq!(run(&[(0.0, 1.0), bad], 16, 4), error, "{bad:?}");
+        // Checked before equal limits.
+        assert_eq!(run(&[(2.0, 2.0), bad], 16, 4), error, "{bad:?}");
+    }
+
+    assert_eq!(run(&[(0.0, 1.0), (2.0, 2.0)], 16, 4), Ok((0.0, 0.0)));
+}
+
+#[test]
+fn integrate_nan_integrand() {
+    // NaN at a single point.
+    let mut calls = 0;
+    let f = |_: &[f64]| {
+        calls += 1;
+        if calls == 20 {
+            f64::NAN
+        } else {
+            1.0
+        }
+    };
+    let (value, error) = qmc_integrate(f, &[(0.0, 1.0)], 16, 4, 1).unwrap();
+    assert!(value.is_nan() && error.is_nan());
 }
