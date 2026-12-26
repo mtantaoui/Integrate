@@ -1,8 +1,11 @@
 use codspeed_criterion_compat::{
     black_box, criterion_group, criterion_main, BenchmarkId, Criterion,
 };
-use integrate::adaptive_quadrature::adaptive_simpson_method;
+use integrate::adaptive_quadrature::{
+    adaptive_gauss_kronrod, adaptive_simpson_method, AdaptiveOptions,
+};
 use integrate::romberg::romberg_method;
+use integrate::rules::GaussLegendre;
 
 // Compare adaptive Simpson and Romberg on a smooth integrand, sweeping
 // over accuracy targets (adaptive) and extrapolation depth (Romberg).
@@ -75,5 +78,34 @@ fn bench_oscillatory(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, bench_smooth, bench_oscillatory);
+// Adaptive Gauss-Kronrod with its default tolerance. The fixed rule shows the
+// cost of the same number of evaluations without subdivision.
+fn bench_gauss_kronrod(c: &mut Criterion) {
+    let mut group = c.benchmark_group("adaptive/gauss_kronrod");
+    type Integrand = fn(f64) -> f64;
+    let integrands: [(&str, Integrand); 3] = [
+        ("smooth", |x| 1.0 / (1.0 + x * x)),
+        ("singular", |x| 1.0 / x.sqrt()),
+        ("oscillatory", |x| (100.0 * x).sin()),
+    ];
+    let options = AdaptiveOptions::default();
+    for (name, f) in integrands {
+        group.bench_function(BenchmarkId::new("adaptive", name), |bench| {
+            bench.iter(|| adaptive_gauss_kronrod(f, black_box(0.0), black_box(1.0), &options));
+        });
+        let n = adaptive_gauss_kronrod(f, 0.0, 1.0, &options).n_evals;
+        let rule = GaussLegendre::<f64>::new(n).unwrap();
+        group.bench_function(BenchmarkId::new("legendre", name), |bench| {
+            bench.iter(|| rule.integrate(f, black_box(0.0), black_box(1.0)));
+        });
+    }
+    group.finish();
+}
+
+criterion_group!(
+    benches,
+    bench_smooth,
+    bench_oscillatory,
+    bench_gauss_kronrod
+);
 criterion_main!(benches);
