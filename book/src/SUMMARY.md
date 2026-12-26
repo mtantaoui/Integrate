@@ -27,3 +27,5 @@
   - [Adaptive Simpson](adaptive_quadrature/adaptive_simpson.md)
 
 - [Romberg's method](./romberg.md)
+
+- [Quasi-Monte Carlo](./qmc.md)

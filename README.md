@@ -59,6 +59,8 @@ The [book](https://mtantaoui.github.io/Integrate/) explains each method, and how
 - **Reusable rules** that compute their nodes once, never panic on invalid limits, and can
   evaluate batches of nodes, several integrals in one pass, or expected values under a normal
   distribution.
+- **Functions of several variables**, by quasi-Monte Carlo, with an error estimate, and the
+  Sobol and Halton sequences behind it (from 0.6).
 - **Integrals of sampled data**, such as measurements or simulated trajectories.
 - **Nodes and weights** of the Gauss rules, for building your own sums.
 - **Batch integrands** that evaluate a whole slice of nodes at once, for example with SIMD.

@@ -85,12 +85,13 @@
 //! | [`nodes::gauss_chebyshev1`] | $1/\sqrt{1-x^2}$ | $(-1, 1)$ |
 //! | [`nodes::gauss_chebyshev2`] | $\sqrt{1-x^2}$ | $[-1, 1]$ |
 //!
-//! ## Low-discrepancy sequences ([`qmc`])
+//! ## Several dimensions ([`qmc`])
 //!
-//! Evenly spread points in the unit cube, for quasi-Monte Carlo methods:
+//! Quasi-Monte Carlo integration, and the evenly spread points behind it:
 //!
-//! | Type | Description |
+//! | Item | Description |
 //! |---|---|
+//! | [`qmc::qmc_integrate`] | Integral over a box in up to 1024 dimensions, with an error estimate |
 //! | [`qmc::Sobol`] | Sobol sequence, plain or scrambled, up to 1024 dimensions |
 //! | [`qmc::Halton`] | Halton sequence, plain or shifted |
 //!
@@ -204,5 +205,6 @@ mod documentation_examples {
         nodes: "../book/src/gauss_quadrature/nodes.md",
         adaptive_simpson: "../book/src/adaptive_quadrature/adaptive_simpson.md",
         romberg: "../book/src/romberg.md",
+        qmc: "../book/src/qmc.md",
     }
 }

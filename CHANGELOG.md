@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `qmc::qmc_integrate`: integral over a box in up to 1024 dimensions, by quasi-Monte Carlo, with an error estimate
 - `qmc` module: `Sobol` (up to 1024 dimensions, plain or with Owen scrambling) and `Halton` (plain or with a random shift) sequences. The points for a given seed are part of the public interface
 - `IntegrateError::InvalidDimension`
 

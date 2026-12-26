@@ -1,4 +1,7 @@
-//! Low-discrepancy sequences for quasi-Monte Carlo methods.
+//! Quasi-Monte Carlo integration and low-discrepancy sequences.
+//!
+//! [`qmc_integrate`] integrates a function of several variables over a box, with
+//! an error estimate.
 //!
 //! [`Sobol`] and [`Halton`] generate points that fill the unit cube
 //! $[0, 1)^d$ more evenly than random points. The average of a smooth function
@@ -49,6 +52,8 @@
 //!   `sm(seed, j)` as its key.
 //! - Dimension `j` of a shifted Halton sequence is shifted by the upper 53 bits
 //!   of `sm(seed, j)`, times $2^{-53}$.
+//! - Randomization `r` of [`qmc_integrate`] uses the points of
+//!   `Sobol::scrambled(dim, sm(seed, r))`.
 
 use crate::{
     error::IntegrateError,
@@ -57,6 +62,9 @@ use crate::{
 
 /// Number of points of a Sobol sequence with 32-bit direction numbers.
 const SOBOL_POINTS: u64 = 1 << 32;
+
+/// The table leaves out the first dimension, which needs no polynomial.
+const MAX_SOBOL_DIMENSION: usize = POLYNOMIALS.len() + 1;
 
 /// $2^{-32}$.
 const SOBOL_UNIT: f64 = 1.0 / SOBOL_POINTS as f64;
@@ -88,6 +96,113 @@ fn owen_scramble(x: u32, key: u32) -> u32 {
     x ^= x.wrapping_mul(0x0552_6C56);
     x ^= x.wrapping_mul(0x53A2_2864);
     x.reverse_bits()
+}
+
+/// Number of points that [`qmc_integrate`] generates at a time.
+const POINTS_PER_CHUNK: usize = 256;
+
+/// Approximates the integral of `f` over a box, by averaging it over scrambled
+/// Sobol points.
+///
+/// The average is computed `n_randomizations` times, with independent
+/// scramblings of the same `n` points. The spread of the results gives the
+/// error estimate.
+///
+/// # Parameters
+///
+/// * `f` — Integrand; receives a point with one coordinate per dimension.
+/// * `bounds` — Lower and upper limit of each dimension; at most 1024
+///   dimensions. Swapping two limits changes the sign of the result.
+/// * `n` — Number of points per randomization; a power of two, up to $2^{32}$.
+/// * `n_randomizations` — Number of randomizations, at least 2. Between 8 and
+///   32 is a good choice: with fewer, the error estimate is itself uncertain;
+///   beyond that, a larger `n` is a better use of the evaluations.
+/// * `seed` — Seed of the scramblings. The same seed gives the same result.
+///
+/// `f` is evaluated `n * n_randomizations` times.
+///
+/// # Returns
+///
+/// `(estimate, standard_error)`: the mean of the randomizations and its
+/// standard error. The error of the estimate is usually below two or three
+/// standard errors. Both are NaN if `f` returns NaN.
+///
+/// If the two limits of a dimension are equal, the result is `(0, 0)` and `f`
+/// is not evaluated.
+///
+/// # Errors
+///
+/// - [`IntegrateError::InvalidDimension`] if `bounds` is empty or has more than
+///   1024 dimensions.
+/// - [`IntegrateError::InvalidOrder`] if `n` is not a power of two or is above
+///   $2^{32}$, or if `n_randomizations` is below 2.
+/// - [`IntegrateError::InvalidLimits`] if a limit is infinite or NaN.
+///
+/// # Examples
+///
+/// ```
+/// use integrate::qmc::qmc_integrate;
+///
+/// // ∫₀¹ ∫₀² ∫₀³ x y² z dz dy dx = 1/2 · 8/3 · 9/2 = 6
+/// let bounds = [(0.0, 1.0), (0.0, 2.0), (0.0, 3.0)];
+/// let f = |p: &[f64]| p[0] * p[1].powi(2) * p[2];
+/// let (integral, error) = qmc_integrate(f, &bounds, 1024, 16, 42)?;
+///
+/// assert!((integral - 6.0).abs() < 1e-3);
+/// assert!(error < 1e-3);
+/// # Ok::<(), integrate::IntegrateError>(())
+/// ```
+pub fn qmc_integrate(
+    mut f: impl FnMut(&[f64]) -> f64,
+    bounds: &[(f64, f64)],
+    n: usize,
+    n_randomizations: usize,
+    seed: u64,
+) -> Result<(f64, f64), IntegrateError> {
+    let dim = bounds.len();
+    if dim == 0 || dim > MAX_SOBOL_DIMENSION {
+        return Err(IntegrateError::InvalidDimension);
+    }
+    if !n.is_power_of_two() || n as u64 > SOBOL_POINTS || n_randomizations < 2 {
+        return Err(IntegrateError::InvalidOrder);
+    }
+    if !bounds.iter().all(|(a, b)| a.is_finite() && b.is_finite()) {
+        return Err(IntegrateError::InvalidLimits);
+    }
+    if bounds.iter().any(|(a, b)| a == b) {
+        return Ok((0.0, 0.0));
+    }
+
+    // Lower limit and width of each dimension. Reversed limits only change the
+    // sign of the volume.
+    let sides: Vec<(f64, f64)> = bounds
+        .iter()
+        .map(|(a, b)| (a.min(*b), (b - a).abs()))
+        .collect();
+    let volume: f64 = bounds.iter().map(|(a, b)| b - a).product();
+
+    let mut points = vec![0.0; n.min(POINTS_PER_CHUNK) * dim];
+    let mut means = Vec::with_capacity(n_randomizations);
+    for r in 0..n_randomizations {
+        let mut sequence = Sobol::scrambled(dim, split_mix(seed, r))?;
+        let mut sum = 0.0;
+        // Both numbers are powers of two, so the chunks cover the n points.
+        for _ in 0..n.div_ceil(POINTS_PER_CHUNK) {
+            sequence.fill(&mut points);
+            for point in points.chunks_exact_mut(dim) {
+                for (x, (lower, width)) in point.iter_mut().zip(&sides) {
+                    *x = lower + width * *x;
+                }
+                sum += f(point);
+            }
+        }
+        means.push(volume * (sum / n as f64));
+    }
+
+    let count = n_randomizations as f64;
+    let mean = means.iter().sum::<f64>() / count;
+    let squares: f64 = means.iter().map(|m| (m - mean).powi(2)).sum();
+    Ok((mean, (squares / (count * (count - 1.0))).sqrt()))
 }
 
 /// Sobol sequence in up to 1024 dimensions.
@@ -129,7 +244,7 @@ impl Sobol {
     ///
     /// Returns [`IntegrateError::InvalidDimension`] if `dim` is 0 or above 1024.
     pub fn new(dim: usize) -> Result<Self, IntegrateError> {
-        if dim == 0 || dim > POLYNOMIALS.len() + 1 {
+        if dim == 0 || dim > MAX_SOBOL_DIMENSION {
             return Err(IntegrateError::InvalidDimension);
         }
         Ok(Self {
