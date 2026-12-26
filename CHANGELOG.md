@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-26
+
 ### Fixed
 - `_batch` rules and `integrate_batch` could be up to 3 times slower than they should be when inlined into a large function, because the compiler kept the running total on the stack. Results are unchanged
 
