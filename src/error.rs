@@ -11,6 +11,8 @@ use std::fmt;
 pub enum IntegrateError {
     /// The requested number of quadrature nodes is not valid, e.g. zero.
     InvalidOrder,
+    /// The number of dimensions is zero, or too large for the method.
+    InvalidDimension,
     /// A limit of integration is infinite or NaN.
     InvalidLimits,
     /// An adaptive method reached its minimum step size, or the resolution of
@@ -22,6 +24,7 @@ impl fmt::Display for IntegrateError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             IntegrateError::InvalidOrder => "invalid number of quadrature nodes",
+            IntegrateError::InvalidDimension => "invalid number of dimensions",
             IntegrateError::InvalidLimits => "integration limits must be finite",
             IntegrateError::ToleranceNotReached => {
                 "minimum step size reached before the requested tolerance was met"
@@ -44,6 +47,7 @@ mod tests {
 
         for e in [
             IntegrateError::InvalidOrder,
+            IntegrateError::InvalidDimension,
             IntegrateError::InvalidLimits,
             IntegrateError::ToleranceNotReached,
         ] {

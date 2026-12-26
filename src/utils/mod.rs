@@ -13,3 +13,4 @@ pub mod kronrod;
 pub mod laguerre;
 pub mod legendre;
 pub mod polynomial_roots;
+pub mod sobol_table;
