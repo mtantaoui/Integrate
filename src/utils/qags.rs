@@ -146,8 +146,12 @@ impl<F: Float, Func: FnMut(&mut [F])> Evaluator<'_, F, Func> {
             let (center, half) = center_and_half_width(a, b);
             // For the whole line, the second half of the chunk is for -x.
             let (right, left) = chunk.split_at_mut(nodes);
-            for (j, x) in right.iter_mut().enumerate() {
-                *x = to_float(self.domain.point(center + half * self.table.node(j)));
+            // The domain is matched here and not for each node, for speed.
+            match self.domain {
+                Domain::Finite(..) => self.table.write_nodes(right, |x| center + half * x),
+                domain => self
+                    .table
+                    .write_nodes(right, |x| domain.point(center + half * x)),
             }
             for (x, mirrored) in right.iter().zip(left) {
                 *mirrored = -*x;
@@ -163,24 +167,23 @@ impl<F: Float, Func: FnMut(&mut [F])> Evaluator<'_, F, Func> {
             .zip(&mut estimates)
         {
             let (center, half) = center_and_half_width(a, b);
-            let to_f64 = |fx: F| fx.to_f64().unwrap();
             if let Domain::Finite(..) = self.domain {
-                *out = estimate(self.table, |j| to_f64(chunk[j]), half, self.machine)?;
+                *out = estimate(self.table, chunk, half, self.machine)?;
                 continue;
             }
             let (right, left) = chunk.split_at(nodes);
             for (y, fx) in self.values.iter_mut().zip(right) {
-                *y = to_f64(*fx);
+                *y = fx.to_f64().unwrap();
             }
             for (y, fx) in self.values.iter_mut().zip(left) {
-                *y += to_f64(*fx);
+                *y += fx.to_f64().unwrap();
             }
             for (j, y) in self.values.iter_mut().enumerate() {
                 let t = center + half * self.table.node(j);
                 // t² could underflow.
                 *y = *y / t / t;
             }
-            *out = estimate(self.table, |j| self.values[j], half, self.machine)?;
+            *out = estimate(self.table, &self.values, half, self.machine)?;
         }
         Some(estimates)
     }
@@ -202,16 +205,17 @@ impl<F: Float, Func: FnMut(&mut [F])> Evaluator<'_, F, Func> {
     }
 }
 
-/// `dqk21` and its variants. `value(j)` is the value at node `j`, in ascending
-/// order.
+/// `dqk21` and its variants, from the values at the nodes in ascending order.
 /// Returns `None` if a value, or a sum, is infinite or NaN.
-fn estimate(
+fn estimate<V: Float>(
     table: &KronrodTable,
-    value: impl Fn(usize) -> f64,
+    values: &[V],
     half: f64,
     machine: Machine,
 ) -> Option<Estimate> {
     let last = table.len() - 1;
+    let values = &values[..=last];
+    let value = |j: usize| values[j].to_f64().unwrap();
     let middle = last / 2;
 
     let [weight, gauss_weight] = table.weights(middle);
@@ -220,10 +224,16 @@ fn estimate(
     let mut kronrod = weight * center;
     let mut abs = kronrod.abs();
     // The nodes shared with the Gauss rule first, then the others.
-    for j in (1..middle).step_by(2).chain((0..middle).step_by(2)) {
+    for j in (1..middle).step_by(2) {
         let [weight, gauss_weight] = table.weights(j);
         let (left, right) = (value(j), value(last - j));
         gauss += gauss_weight * (left + right);
+        kronrod += weight * (left + right);
+        abs += weight * (left.abs() + right.abs());
+    }
+    for j in (0..middle).step_by(2) {
+        let [weight, _] = table.weights(j);
+        let (left, right) = (value(j), value(last - j));
         kronrod += weight * (left + right);
         abs += weight * (left.abs() + right.abs());
     }

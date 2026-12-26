@@ -12,13 +12,13 @@ pub enum IntegrateError {
     /// The requested number of nodes, points or randomizations is not valid,
     /// e.g. zero.
     InvalidOrder,
-    /// The number of dimensions is zero, or too large for the method.
-    InvalidDimension,
     /// A limit of integration is infinite or NaN.
     InvalidLimits,
     /// An adaptive method reached its minimum step size, or the resolution of
     /// the floating-point type, before meeting the requested tolerance.
     ToleranceNotReached,
+    /// The number of dimensions is zero, or too large for the method.
+    InvalidDimension,
 }
 
 impl fmt::Display for IntegrateError {

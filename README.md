@@ -24,7 +24,7 @@ lesser extents Hermite's formulas and certain adaptive techniques.
 
 ```toml
 [dependencies]
-integrate = "0.5"
+integrate = "0.6"
 ```
 
 Create a rule once, then reuse it for as many integrals as you need:

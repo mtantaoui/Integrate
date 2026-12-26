@@ -6,7 +6,7 @@ Add `integrate` to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-integrate = "0.5"
+integrate = "0.6"
 ```
 
 ## Your First Integral
