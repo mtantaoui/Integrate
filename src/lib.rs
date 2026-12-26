@@ -41,6 +41,7 @@
 //! | Function | Description |
 //! |---|---|
 //! | [`adaptive_quadrature::adaptive_gauss_kronrod`] | Adaptive Gauss-Kronrod method (QUADPACK's QAGS and QAGI), also for singularities at the limits and infinite intervals |
+//! | [`adaptive_quadrature::TanhSinh`] | Tanh-sinh rule, for strong singularities at a limit |
 //! | [`adaptive_quadrature::adaptive_simpson_method`] | Adaptive Simpson's method |
 //!
 //! ## Romberg ([`romberg`])
@@ -178,6 +179,7 @@ pub mod qmc;
 pub mod romberg;
 pub mod rules;
 pub mod sampled;
+mod tanh_sinh;
 mod utils;
 
 pub use error::IntegrateError;
@@ -205,6 +207,7 @@ mod documentation_examples {
         gauss_kronrod: "../book/src/gauss_quadrature/gauss_kronrod.md",
         nodes: "../book/src/gauss_quadrature/nodes.md",
         adaptive_gauss_kronrod: "../book/src/adaptive_quadrature/adaptive_gauss_kronrod.md",
+        tanh_sinh: "../book/src/adaptive_quadrature/tanh_sinh.md",
         adaptive_simpson: "../book/src/adaptive_quadrature/adaptive_simpson.md",
         romberg: "../book/src/romberg.md",
         qmc: "../book/src/qmc.md",

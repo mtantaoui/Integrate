@@ -8,8 +8,10 @@ involved, for Simpson's rule, if the function is nearly cubic (or quadratic, or 
 constant) then the function doesn't change significantly from being cubic and a large
 interval can be used.
 
-Two methods are available:
+Three methods are available:
 
 - [Adaptive Gauss-Kronrod](adaptive_quadrature/adaptive_gauss_kronrod.md) is accurate, and handles
   singularities at the limits and infinite intervals. Use it by default.
+- [Tanh-Sinh](adaptive_quadrature/tanh_sinh.md) is for singularities at a limit. It is the most accurate
+  method for them.
 - [Adaptive Simpson](adaptive_quadrature/adaptive_simpson.md) is a simple method for low accuracy.

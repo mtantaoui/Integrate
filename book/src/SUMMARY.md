@@ -25,6 +25,7 @@
 - [Adaptive quadrature](./adaptive_quadrature.md)
 
   - [Adaptive Gauss-Kronrod](adaptive_quadrature/adaptive_gauss_kronrod.md)
+  - [Tanh-Sinh](adaptive_quadrature/tanh_sinh.md)
   - [Adaptive Simpson](adaptive_quadrature/adaptive_simpson.md)
 
 - [Romberg's method](./romberg.md)

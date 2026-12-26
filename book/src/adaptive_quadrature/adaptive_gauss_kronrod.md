@@ -136,9 +136,10 @@ floating-point number lies between them and a node.
 - **Split the integral at singular points inside the interval.** Otherwise the method is slow or
   inaccurate. This also applies where the integrand is undefined: \\(\sin(x)/x\\) on
   \\([-1, 1]\\) gives `NonFinite`, because the first node is 0.
-- **A singularity at a limit other than 0 costs accuracy.** In \\(1/\sqrt{1-x}\\), the subtraction
-  loses digits when \\(x\\) is close to 1, and the error estimate cannot see it. Substitute the
-  variable to move the singularity to 0.
+- **A singularity at a limit that is large compared with the length of the interval costs
+  accuracy,** because \\(b - x\\) loses digits when \\(x\\) is close to \\(b\\). The relative error for
+  \\(1/\sqrt{b-x}\\) is about 1e-13 on \\([0, 1]\\), but 1e-8 on \\([10^6, 10^6 + 1]\\). Use
+  [tanh-sinh](tanh_sinh.md) with distances there.
 - **The error is an estimate,** not a guarantee. A narrow peak between the nodes can be missed.
 - **Do not use it inside a gradient-based optimizer.** The points depend on the integrand, so the
   result is not a smooth function of the parameters; see

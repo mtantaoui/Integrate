@@ -2,7 +2,7 @@ use codspeed_criterion_compat::{
     black_box, criterion_group, criterion_main, BenchmarkId, Criterion,
 };
 use integrate::adaptive_quadrature::{
-    adaptive_gauss_kronrod, adaptive_simpson_method, AdaptiveOptions,
+    adaptive_gauss_kronrod, adaptive_simpson_method, AdaptiveOptions, TanhSinh,
 };
 use integrate::romberg::romberg_method;
 use integrate::rules::GaussLegendre;
@@ -102,10 +102,24 @@ fn bench_gauss_kronrod(c: &mut Criterion) {
     group.finish();
 }
 
+// Building the rule, and using it on an integrand that is singular at 0.
+fn bench_tanh_sinh(c: &mut Criterion) {
+    let mut group = c.benchmark_group("adaptive/tanh_sinh");
+    group.bench_function("new", |bench| {
+        bench.iter(|| TanhSinh::<f64>::new(black_box(6)).unwrap());
+    });
+    let rule = TanhSinh::<f64>::new(10).unwrap();
+    group.bench_function("singular", |bench| {
+        bench.iter(|| rule.integrate(|x| 1.0 / x.sqrt(), black_box(0.0), black_box(1.0), 1e-10));
+    });
+    group.finish();
+}
+
 criterion_group!(
     benches,
     bench_smooth,
     bench_oscillatory,
-    bench_gauss_kronrod
+    bench_gauss_kronrod,
+    bench_tanh_sinh
 );
 criterion_main!(benches);
