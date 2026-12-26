@@ -40,7 +40,7 @@
 //!
 //! | Function | Description |
 //! |---|---|
-//! | [`adaptive_quadrature::adaptive_gauss_kronrod`] | Adaptive Gauss-Kronrod method (QUADPACK's QAGS), also for singularities at the limits |
+//! | [`adaptive_quadrature::adaptive_gauss_kronrod`] | Adaptive Gauss-Kronrod method (QUADPACK's QAGS and QAGI), also for singularities at the limits and infinite intervals |
 //! | [`adaptive_quadrature::adaptive_simpson_method`] | Adaptive Simpson's method |
 //!
 //! ## Romberg ([`romberg`])

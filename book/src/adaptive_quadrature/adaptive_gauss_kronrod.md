@@ -5,9 +5,9 @@
 ## Motivation
 
 `adaptive_gauss_kronrod` is the method to try first for a difficult integrand. It is a port of
-QAGS from [QUADPACK](https://www.netlib.org/quadpack/), the method behind SciPy's `quad`. It needs
+QAGS and QAGI from [QUADPACK](https://www.netlib.org/quadpack/), the method behind SciPy's `quad`. It needs
 few evaluations for a smooth integrand, and it can handle a singularity at a limit, such as
-\\(\ln x\\) or \\(1/\sqrt x\\) at 0.
+\\(\ln x\\) or \\(1/\sqrt x\\) at 0. The limits can be infinite.
 
 ## Example
 
@@ -70,7 +70,56 @@ The function does not panic on bad input. Check `status` before using the value:
 | `RoundOff` | round-off prevents a smaller error | best estimate |
 | `Divergent` | the integral probably diverges, or converges too slowly | best estimate |
 | `NonFinite` | the integrand returned NaN or infinity | NaN |
-| `InvalidInput` | a limit or an option is not valid | NaN |
+| `InvalidInput` | a limit is NaN, or an option is not valid | NaN |
+
+## Infinite limits
+
+```rust,editable
+use integrate::adaptive_quadrature::{adaptive_gauss_kronrod, AdaptiveOptions};
+
+// ∫ 1/(1+x²) dx over the whole line = π
+let f = |x: f64| 1.0 / (1.0 + x * x);
+let options = AdaptiveOptions::default();
+let result = adaptive_gauss_kronrod(f, f64::NEG_INFINITY, f64::INFINITY, &options);
+println!("{:.12}", result.value);
+```
+
+The interval is mapped to \\((0, 1]\\) with \\(x = a + (1-t)/t\\). On the whole line, the method
+integrates \\(f(x) + f(-x)\\) from 0 to infinity.
+
+**Shift and scale the variable if the function is not centered near 0, or is much wider or
+narrower than 1.** Otherwise the result can be wrong without any warning. For
+\\(e^{-(x-c)^2}\\) over the whole line:
+
+| Center \\(c\\) | Result | Status |
+|---|---|---|
+| 0 | 1.7724538509, correct | `Converged` |
+| 10 | 1.7724538509, correct | `Converged` |
+| 100 | **0, wrong** | `Converged` |
+
+At \\(c = 100\\), none of the points is close to the peak, so the function looks like 0. For a peak
+of width \\(s\\) at \\(m\\), substitute \\(x = m + s u\\):
+
+```rust,editable
+use integrate::adaptive_quadrature::{adaptive_gauss_kronrod, AdaptiveOptions};
+
+let f = |x: f64| (-(x - 100.0).powi(2)).exp();
+let (m, s) = (100.0, 1.0);
+let g = |u: f64| s * f(m + s * u);
+let options = AdaptiveOptions::default();
+let result = adaptive_gauss_kronrod(g, f64::NEG_INFINITY, f64::INFINITY, &options);
+println!("{:.12}", result.value); // √π
+```
+
+Two more cautions:
+
+- On the whole line, the odd part of the function cancels. A divergent integral such as
+  \\(\int x\\,dx\\) gives 0.
+- Functions that oscillate without decaying quickly, such as \\(\sin(x)/x\\), do not converge.
+
+If the function contains the factor \\(e^{-x^2}\\) or \\(e^{-x}\\) and is smooth otherwise,
+[Gauss-Hermite](../gauss_quadrature/gauss_hermite.md) or
+[Gauss-Laguerre](../gauss_quadrature/gauss_laguerre.md) needs fewer evaluations.
 
 ## How it works
 

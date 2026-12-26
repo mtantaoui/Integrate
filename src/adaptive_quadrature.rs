@@ -6,7 +6,7 @@
 //!
 //! | Function | Use it for |
 //! |---|---|
-//! | [`adaptive_gauss_kronrod`] | most integrands, including singular ones at a limit |
+//! | [`adaptive_gauss_kronrod`] | most integrands, including singular ones at a limit, and infinite intervals |
 //! | [`adaptive_simpson_method`] | low accuracy, simple integrands |
 //!
 //! The points depend on the integrand, so the results are not smooth functions
@@ -26,7 +26,7 @@ use crate::{
     utils::{
         adaptive_simpson::{simpson_rule_update, SubInterval},
         integrand::to_float,
-        qags,
+        qags::{self, Domain},
     },
 };
 
@@ -86,8 +86,8 @@ pub enum AdaptiveStatus {
     /// The integrand returned NaN or an infinite value, or values too large to
     /// be added.
     NonFinite,
-    /// A limit is infinite or NaN, a tolerance is negative or NaN, or
-    /// `max_subdivisions` is 0.
+    /// A limit is NaN, both limits are the same infinity, a tolerance is
+    /// negative or NaN, or `max_subdivisions` is 0.
     InvalidInput,
 }
 
@@ -108,7 +108,8 @@ pub struct AdaptiveResult<F> {
     pub status: AdaptiveStatus,
 }
 
-/// Approximates $\int_a^b f(x)\\,dx$ with QUADPACK's adaptive method QAGS.
+/// Approximates $\int_a^b f(x)\\,dx$ with QUADPACK's adaptive methods QAGS and
+/// QAGI. The limits can be infinite.
 ///
 /// The interval with the largest error is split in two, again and again, and a
 /// Gauss-Kronrod rule is applied to each part. The sequence of estimates is
@@ -119,6 +120,39 @@ pub struct AdaptiveResult<F> {
 /// If $a > b$, the result is $-\int_b^a f(x)\\,dx$; if $a = b$, it is 0 and `f`
 /// is not evaluated. The function does not panic unless `f` does: check
 /// [`status`](AdaptiveResult::status) to know if the result can be used.
+///
+/// # Infinite limits
+///
+/// An infinite interval is mapped to $(0, 1]$:
+///
+/// | Interval | Integrand |
+/// |---|---|
+/// | $[a, \infty)$ | $f(a + (1-t)/t)\\,/\\,t^2$ |
+/// | $(-\infty, b]$ | $f(b - (1-t)/t)\\,/\\,t^2$ |
+/// | $(-\infty, \infty)$ | $(f(x) + f(-x))\\,/\\,t^2$ with $x = (1-t)/t$ |
+///
+/// - This works best if $f$ varies on a scale of about 1, close to the finite
+///   limit, or to 0 for the whole line. **A narrow peak far from there can be
+///   missed**, and the result is then wrong with the status
+///   [`Converged`](AdaptiveStatus::Converged). Shift and scale the variable
+///   first: for a peak of width $s$ at $m$, integrate $s\\,f(m + s u)$ over $u$.
+/// - On the whole line, the odd part of $f$ cancels, so a divergent integral
+///   such as $\int x\\,dx$ gives 0.
+///
+/// ```
+/// use integrate::adaptive_quadrature::{adaptive_gauss_kronrod, AdaptiveOptions};
+///
+/// // ∫ e^(-((x - 100) / 3)²) dx = 3√π, with x = 100 + 3u
+/// let f = |x: f64| (-((x - 100.0) / 3.0).powi(2)).exp();
+/// let (m, s) = (100.0, 3.0);
+/// let result = adaptive_gauss_kronrod(
+///     |u| s * f(m + s * u),
+///     f64::NEG_INFINITY,
+///     f64::INFINITY,
+///     &AdaptiveOptions::default(),
+/// );
+/// assert!((result.value - 3.0 * std::f64::consts::PI.sqrt()).abs() < 1e-9);
+/// ```
 ///
 /// # Limitations
 ///
@@ -170,8 +204,8 @@ pub(crate) fn adaptive<F: Float>(
         n_evals: 0,
         status,
     };
-    let valid = a.is_finite()
-        && b.is_finite()
+    let valid = !(a.is_nan() || b.is_nan())
+        && (a != b || a.is_finite())
         && options.abs_tol >= 0.0
         && options.rel_tol >= 0.0
         && options.max_subdivisions > 0;
@@ -183,7 +217,14 @@ pub(crate) fn adaptive<F: Float>(
     }
 
     let to_f64 = |x: F| x.to_f64().expect("failed to convert limit to f64");
-    let outcome = qags::integrate(&mut f, to_f64(a.min(b)), to_f64(a.max(b)), options);
+    let (low, high) = (to_f64(a.min(b)), to_f64(a.max(b)));
+    let domain = match (low.is_finite(), high.is_finite()) {
+        (true, true) => Domain::Finite(low, high),
+        (true, false) => Domain::From(low),
+        (false, true) => Domain::UpTo(high),
+        (false, false) => Domain::Whole,
+    };
+    let outcome = qags::integrate(&mut f, domain, options);
     let value = to_float::<F>(outcome.value);
     AdaptiveResult {
         value: if a < b { value } else { -value },

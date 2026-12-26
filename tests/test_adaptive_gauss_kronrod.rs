@@ -256,3 +256,107 @@ fn batch_matches_scalar_exactly() {
         adaptive_gauss_kronrod(f32::ln, 0.0, 1.0, &options)
     );
 }
+
+/// Name, integrand, limits, exact value and number of evaluations of
+/// QUADPACK's `dqagie`, which uses the 15-point rule, for the default options.
+type InfiniteProblem = (&'static str, fn(f64) -> f64, f64, f64, f64, usize);
+
+fn infinite_problems() -> Vec<InfiniteProblem> {
+    const INF: f64 = f64::INFINITY;
+    vec![
+        ("e^-x^2", |x| (-x * x).exp(), 0.0, INF, PI.sqrt() / 2.0, 195),
+        ("1/(1+x^2)", |x| 1.0 / (1.0 + x * x), -INF, INF, PI, 150),
+        ("e^x", f64::exp, -INF, 0.0, 1.0, 135),
+        ("x^-1.5", |x| x.powf(-1.5), 1.0, INF, 2.0, 165),
+        ("x^-2", |x| x.powi(-2), -INF, -2.0, 0.5, 15),
+        // Singular at 0 as well.
+        (
+            "e^-x/sqrt(x)",
+            |x| (-x).exp() / x.sqrt(),
+            0.0,
+            INF,
+            PI.sqrt(),
+            375,
+        ),
+        // Not symmetric.
+        (
+            "e^-(x-5)^2",
+            |x| (-(x - 5.0).powi(2)).exp(),
+            -INF,
+            INF,
+            PI.sqrt(),
+            750,
+        ),
+    ]
+}
+
+#[test]
+fn infinite_intervals() {
+    for (name, f, a, b, exact, quadpack_evals) in infinite_problems() {
+        for rule in RULES {
+            let options = AdaptiveOptions {
+                rule,
+                ..AdaptiveOptions::default()
+            };
+            let result = adaptive_gauss_kronrod(f, a, b, &options);
+            let context = format!("{name}, {rule:?}: {result:?}");
+            assert_eq!(result.status, AdaptiveStatus::Converged, "{context}");
+            assert!((result.value - exact).abs() <= result.abs_err, "{context}");
+            if rule == KronrodPoints::G7K15 {
+                assert_eq!(result.n_evals, quadpack_evals, "{context}");
+            }
+
+            let reversed = adaptive_gauss_kronrod(f, b, a, &options);
+            assert_eq!(reversed.value, -result.value, "{context}");
+
+            let batch = |xs: &mut [f64]| xs.iter_mut().for_each(|x| *x = f(*x));
+            let batch = adaptive_gauss_kronrod_batch(batch, a, b, &options);
+            assert_eq!(batch, result, "{context}");
+        }
+    }
+}
+
+#[test]
+fn infinite_intervals_in_f32() {
+    let options = AdaptiveOptions {
+        abs_tol: 1e-4,
+        rel_tol: 1e-4,
+        ..AdaptiveOptions::default()
+    };
+    let inf = f32::INFINITY;
+    let result = adaptive_gauss_kronrod(|x: f32| (-x * x).exp(), -inf, inf, &options);
+    assert_eq!(result.status, AdaptiveStatus::Converged);
+    assert!((result.value - PI.sqrt() as f32).abs() < 1e-5);
+}
+
+#[test]
+fn infinite_intervals_edge_cases() {
+    let inf = f64::INFINITY;
+    let unreachable = |_| panic!("must not be called");
+    for (a, b) in [(-inf, -inf), (inf, f64::NAN), (f64::NAN, -inf)] {
+        let result = run(unreachable, a, b);
+        assert_eq!(result.status, AdaptiveStatus::InvalidInput, "[{a}, {b}]");
+    }
+
+    // The integrand is only evaluated inside the interval, at finite points.
+    let result = run(
+        |x| {
+            assert!(x.is_finite() && x > 1.0);
+            1.0 / x
+        },
+        1.0,
+        inf,
+    );
+    assert_ne!(result.status, AdaptiveStatus::Converged);
+
+    // Odd integrands cancel exactly.
+    assert_eq!(run(|x| x, -inf, inf).value, 0.0);
+
+    // 1 is lost in 1e20 + 1, so most points round to the limit.
+    let options = AdaptiveOptions {
+        abs_tol: 0.0,
+        ..AdaptiveOptions::default()
+    };
+    let result = adaptive_gauss_kronrod(|x: f64| x.powi(-2), 1e20, inf, &options);
+    assert_eq!(result.status, AdaptiveStatus::RoundOff);
+}
