@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-26
+
 ### Added
 - `adaptive_quadrature::TanhSinh`: tanh-sinh rule for integrands that are singular at a limit. `integrate_with_distances` stays accurate when the limit is not 0
 - `adaptive_quadrature::adaptive_gauss_kronrod` and `batch::adaptive_gauss_kronrod_batch`: port of QUADPACK's adaptive methods QAGS and QAGI, which also handle singularities at the limits and infinite intervals
@@ -117,7 +119,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Wrong sign in Gauss-Hermite weight function documentation
 - Wrong integration limits in Gauss-Chebyshev documentation
 
-[Unreleased]: https://github.com/mtantaoui/Integrate/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/mtantaoui/Integrate/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/mtantaoui/Integrate/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/mtantaoui/Integrate/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/mtantaoui/Integrate/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/mtantaoui/Integrate/compare/v0.4.1...v0.5.0
