@@ -1,8 +1,17 @@
-//! Adaptive Simpson quadrature for numerical integration.
+//! Adaptive quadrature for numerical integration.
 //!
 //! Unlike fixed-step methods, adaptive quadrature automatically refines the
 //! step size in regions where the integrand varies rapidly, achieving a
 //! user-specified tolerance with fewer function evaluations.
+//!
+//! | Function | Use it for |
+//! |---|---|
+//! | [`adaptive_gauss_kronrod`] | most integrands, including singular ones at a limit |
+//! | [`adaptive_simpson_method`] | low accuracy, simple integrands |
+//!
+//! The points depend on the integrand, so the results are not smooth functions
+//! of its parameters. Inside a gradient-based optimizer, use the fixed rules in
+//! [`rules`](crate::rules).
 
 use std::{
     fmt,
@@ -13,8 +22,176 @@ use num::Float;
 
 use crate::{
     error::IntegrateError,
-    utils::adaptive_simpson::{simpson_rule_update, SubInterval},
+    gauss_kronrod::KronrodPoints,
+    utils::{
+        adaptive_simpson::{simpson_rule_update, SubInterval},
+        integrand::to_float,
+        qags,
+    },
 };
+
+/// Settings of [`adaptive_gauss_kronrod`].
+///
+/// The computation stops when the estimated error is at most
+/// $\max(\texttt{abs\\_tol}, \texttt{rel\\_tol} \cdot |\text{value}|)$.
+///
+/// ```
+/// use integrate::adaptive_quadrature::AdaptiveOptions;
+///
+/// let options = AdaptiveOptions {
+///     rel_tol: 1e-6,
+///     ..AdaptiveOptions::default()
+/// };
+/// assert_eq!(options.max_subdivisions, 50);
+/// ```
+#[derive(Debug, Clone)]
+pub struct AdaptiveOptions {
+    /// Absolute error to reach. The default is `1e-10`.
+    pub abs_tol: f64,
+    /// Relative error to reach. The default is `1e-10`, which is too small for
+    /// an `f32` integrand: use at least `1e-5` there.
+    pub rel_tol: f64,
+    /// Largest number of subintervals. The default is 50.
+    pub max_subdivisions: usize,
+    /// Rule applied to each subinterval. The default is
+    /// [`G10K21`](KronrodPoints::G10K21). A larger rule can be better for an
+    /// oscillating integrand.
+    pub rule: KronrodPoints,
+}
+
+impl Default for AdaptiveOptions {
+    fn default() -> Self {
+        Self {
+            abs_tol: 1e-10,
+            rel_tol: 1e-10,
+            max_subdivisions: 50,
+            rule: KronrodPoints::G10K21,
+        }
+    }
+}
+
+/// Why [`adaptive_gauss_kronrod`] stopped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum AdaptiveStatus {
+    /// The estimated error meets the tolerance.
+    Converged,
+    /// The largest number of subintervals was reached first.
+    MaxSubdivisions,
+    /// Round-off prevents a smaller error, or no subinterval can be split any
+    /// further. This also happens at a singularity inside the interval.
+    RoundOff,
+    /// The integral is probably divergent, or converges too slowly.
+    Divergent,
+    /// The integrand returned NaN or an infinite value, or values too large to
+    /// be added.
+    NonFinite,
+    /// A limit is infinite or NaN, a tolerance is negative or NaN, or
+    /// `max_subdivisions` is 0.
+    InvalidInput,
+}
+
+/// Result of [`adaptive_gauss_kronrod`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct AdaptiveResult<F> {
+    /// The integral, or the best estimate if the method did not converge. NaN
+    /// for [`NonFinite`](AdaptiveStatus::NonFinite) and
+    /// [`InvalidInput`](AdaptiveStatus::InvalidInput).
+    pub value: F,
+    /// Estimate of the absolute error. It is usually larger than the true
+    /// error, but this is not guaranteed.
+    pub abs_err: F,
+    /// Number of points at which the integrand was evaluated.
+    pub n_evals: usize,
+    /// Why the method stopped.
+    pub status: AdaptiveStatus,
+}
+
+/// Approximates $\int_a^b f(x)\\,dx$ with QUADPACK's adaptive method QAGS.
+///
+/// The interval with the largest error is split in two, again and again, and a
+/// Gauss-Kronrod rule is applied to each part. The sequence of estimates is
+/// extrapolated, which makes the method efficient for integrands with a
+/// singularity at a limit, such as $\ln x$ or $1/\sqrt x$ at 0. The integrand is
+/// not evaluated at the limits.
+///
+/// If $a > b$, the result is $-\int_b^a f(x)\\,dx$; if $a = b$, it is 0 and `f`
+/// is not evaluated. The function does not panic unless `f` does: check
+/// [`status`](AdaptiveResult::status) to know if the result can be used.
+///
+/// # Limitations
+///
+/// - A singularity inside the interval makes the method slow or inaccurate.
+///   Split the integral there. This is also necessary where `f` is undefined:
+///   $\sin(x)/x$ on $[-1, 1]$ gives [`NonFinite`](AdaptiveStatus::NonFinite),
+///   because the first node is 0.
+/// - Next to a singularity at a limit other than 0, the integrand itself loses
+///   accuracy: in $1/\sqrt{1 - x}$, the subtraction cancels digits when $x$ is
+///   close to 1. The error estimate cannot see this. If possible, substitute
+///   the variable to move the singularity to 0.
+///
+/// # Examples
+///
+/// ```
+/// use integrate::adaptive_quadrature::{
+///     adaptive_gauss_kronrod, AdaptiveOptions, AdaptiveStatus,
+/// };
+///
+/// // ∫₀¹ ln(x) dx = -1
+/// let result = adaptive_gauss_kronrod(f64::ln, 0.0, 1.0, &AdaptiveOptions::default());
+/// assert_eq!(result.status, AdaptiveStatus::Converged);
+/// assert!((result.value + 1.0).abs() < 1e-10);
+/// ```
+pub fn adaptive_gauss_kronrod<F: Float>(
+    f: impl Fn(F) -> F,
+    a: F,
+    b: F,
+    options: &AdaptiveOptions,
+) -> AdaptiveResult<F> {
+    adaptive(
+        |xs: &mut [F]| xs.iter_mut().for_each(|x| *x = f(*x)),
+        a,
+        b,
+        options,
+    )
+}
+
+/// Shared by [`adaptive_gauss_kronrod`] and its batch variant.
+pub(crate) fn adaptive<F: Float>(
+    mut f: impl FnMut(&mut [F]),
+    a: F,
+    b: F,
+    options: &AdaptiveOptions,
+) -> AdaptiveResult<F> {
+    let without_evaluation = |value, status| AdaptiveResult {
+        value,
+        abs_err: value,
+        n_evals: 0,
+        status,
+    };
+    let valid = a.is_finite()
+        && b.is_finite()
+        && options.abs_tol >= 0.0
+        && options.rel_tol >= 0.0
+        && options.max_subdivisions > 0;
+    if !valid {
+        return without_evaluation(F::nan(), AdaptiveStatus::InvalidInput);
+    }
+    if a == b {
+        return without_evaluation(F::zero(), AdaptiveStatus::Converged);
+    }
+
+    let to_f64 = |x: F| x.to_f64().expect("failed to convert limit to f64");
+    let outcome = qags::integrate(&mut f, to_f64(a.min(b)), to_f64(a.max(b)), options);
+    let value = to_float::<F>(outcome.value);
+    AdaptiveResult {
+        value: if a < b { value } else { -value },
+        abs_err: to_float(outcome.error),
+        n_evals: outcome.n_evals,
+        status: outcome.status,
+    }
+}
 
 /// Numerically integrates $f$ over $[a, b]$ using the adaptive Simpson method.
 ///

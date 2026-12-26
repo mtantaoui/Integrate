@@ -10,6 +10,7 @@
 //!
 //! | Symbol | Description |
 //! |---|---|
+//! | [`adaptive_gauss_kronrod`] | Adaptive Gauss-Kronrod method, with [`AdaptiveOptions`], [`AdaptiveResult`] and [`AdaptiveStatus`] |
 //! | [`adaptive_simpson_method`] | Adaptive Simpson's method with automatic step-size refinement |
 //! | [`gauss_first_kind_chebyshev_rule`] | Gauss-Chebyshev quadrature rule of the first kind |
 //! | [`gauss_hermite_rule`] | Gauss-Hermite quadrature rule for integrals over $(-\infty, +\infty)$ |
@@ -27,12 +28,15 @@
 //! | [`IntegrateError`] | Error type of the fallible functions |
 //! | `*_batch` (e.g. [`simpson_rule_batch`]) | Batch-integrand variant of every rule above except [`adaptive_simpson_method`]; see [`crate::batch`] |
 
-pub use crate::adaptive_quadrature::adaptive_simpson_method;
+pub use crate::adaptive_quadrature::{
+    adaptive_gauss_kronrod, adaptive_simpson_method, AdaptiveOptions, AdaptiveResult,
+    AdaptiveStatus,
+};
 pub use crate::batch::{
-    gauss_first_kind_chebyshev_rule_batch, gauss_hermite_rule_batch, gauss_kronrod_rule_batch,
-    gauss_laguerre_rule_batch, gauss_second_kind_chebyshev_rule_batch, legendre_rule_batch,
-    newton_rule_batch, rectangle_rule_batch, romberg_method_batch, simpson_rule_batch,
-    trapezoidal_rule_batch,
+    adaptive_gauss_kronrod_batch, gauss_first_kind_chebyshev_rule_batch, gauss_hermite_rule_batch,
+    gauss_kronrod_rule_batch, gauss_laguerre_rule_batch, gauss_second_kind_chebyshev_rule_batch,
+    legendre_rule_batch, newton_rule_batch, rectangle_rule_batch, romberg_method_batch,
+    simpson_rule_batch, trapezoidal_rule_batch,
 };
 pub use crate::error::IntegrateError;
 pub use crate::gauss_kronrod::{gauss_kronrod_rule, KronrodPoints};

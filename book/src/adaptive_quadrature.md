@@ -7,3 +7,9 @@ doesn't change significantly. What is significant depends on the quadrature tech
 involved, for Simpson's rule, if the function is nearly cubic (or quadratic, or linear, or
 constant) then the function doesn't change significantly from being cubic and a large
 interval can be used.
+
+Two methods are available:
+
+- [Adaptive Gauss-Kronrod](adaptive_quadrature/adaptive_gauss_kronrod.md) is accurate and handles
+  singularities at the limits. Use it by default.
+- [Adaptive Simpson](adaptive_quadrature/adaptive_simpson.md) is a simple method for low accuracy.

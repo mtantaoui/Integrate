@@ -36,6 +36,7 @@
 use num::{Float, ToPrimitive, Unsigned};
 
 use crate::{
+    adaptive_quadrature::{adaptive, AdaptiveOptions, AdaptiveResult},
     gauss_kronrod::{gauss_kronrod, KronrodPoints},
     gauss_quadrature::{gauss_rule, legendre},
     newton_cotes::{newton, rectangle, simpson, trapezoidal},
@@ -394,4 +395,38 @@ where
     F: Float,
 {
     gauss_kronrod(&mut Batch::new(func), lower_limit, upper_limit, points)
+}
+
+/// Batch variant of [`adaptive_gauss_kronrod`](crate::adaptive_quadrature::adaptive_gauss_kronrod).
+///
+/// `func` is called with the nodes of the whole interval first, then with those
+/// of two subintervals at a time. The result is the same as with the scalar
+/// function.
+///
+/// See the [module docs](self) for the integrand contract.
+///
+/// # Examples
+/// ```
+/// use integrate::{
+///     adaptive_quadrature::{AdaptiveOptions, AdaptiveStatus},
+///     batch::adaptive_gauss_kronrod_batch,
+/// };
+///
+/// // ∫₀¹ ln(x) dx = -1
+/// let ln = |xs: &mut [f64]| xs.iter_mut().for_each(|x| *x = x.ln());
+/// let result = adaptive_gauss_kronrod_batch(ln, 0.0, 1.0, &AdaptiveOptions::default());
+/// assert_eq!(result.status, AdaptiveStatus::Converged);
+/// assert!((result.value + 1.0).abs() < 1e-10);
+/// ```
+pub fn adaptive_gauss_kronrod_batch<Func, F>(
+    func: Func,
+    lower_limit: F,
+    upper_limit: F,
+    options: &AdaptiveOptions,
+) -> AdaptiveResult<F>
+where
+    Func: FnMut(&mut [F]),
+    F: Float,
+{
+    adaptive(func, lower_limit, upper_limit, options)
 }
