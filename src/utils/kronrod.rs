@@ -9,6 +9,10 @@
 
 #![allow(clippy::excessive_precision)]
 
+use num::Float;
+
+use crate::utils::integrand::to_float;
+
 /// A $(2n+1)$-point Kronrod rule and its embedded $n$-point Gauss rule. By
 /// symmetry, only the non-negative nodes are stored.
 pub struct KronrodTable {
@@ -34,6 +38,19 @@ impl KronrodTable {
             -self.nodes[i]
         } else {
             self.nodes[i]
+        }
+    }
+
+    /// Writes `point(x)` for every node `x` to `out`, in the order of
+    /// [`node`](Self::node). Faster than calling `node` in a loop.
+    pub fn write_nodes<F: Float>(&self, out: &mut [F], point: impl Fn(f64) -> f64) {
+        let middle = self.nodes.len() - 1;
+        let (left, right) = out.split_at_mut(middle);
+        right[0] = to_float(point(self.nodes[middle]));
+        let right = right[1..].iter_mut().rev();
+        for ((x, left), right) in self.nodes.iter().zip(left).zip(right) {
+            *left = to_float(point(-x));
+            *right = to_float(point(*x));
         }
     }
 
